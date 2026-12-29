@@ -2,13 +2,13 @@ import { escape as e, external, longFields, looks, offerPrice, pilotStatuses, si
 
 const css = `
 :root{color-scheme:light;--ink:#182823;--muted:#4d6059;--line:#d5ded8;--paper:#fff;--base:#f3f6f3;--brand:#175346;font:16px/1.55 system-ui,sans-serif}
-*{box-sizing:border-box}body{margin:0;background:var(--base);color:var(--ink)}header.top{background:#142c28;color:white;padding:1rem max(1rem,calc((100% - 76rem)/2));white-space:nowrap}header.top a{color:white;text-decoration:none;font-weight:750}main{max-width:78rem;margin:auto;padding:2rem 1rem 4rem}main.narrow{max-width:46rem}h1,h2,h3,p{margin-top:0}h1{font-size:clamp(1.9rem,5vw,3rem);line-height:1.08;letter-spacing:-.045em;margin-bottom:.6rem}h2{font-size:1.35rem;letter-spacing:-.025em}h3{font-size:1rem}p{margin-bottom:1rem}.muted,small{color:var(--muted)}a{color:var(--brand);text-underline-offset:.16em}button,.button{font:inherit;font-weight:700;border:1px solid var(--brand);background:var(--brand);color:white;padding:.63rem 1rem;min-height:44px;display:inline-flex;align-items:center;text-decoration:none;border-radius:8px;cursor:pointer}.secondary{background:white;color:var(--brand)}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #b36c16;outline-offset:2px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem}.bar,.actions{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}.bar{justify-content:space-between;margin-bottom:1rem}.card,fieldset,details{background:white;border:1px solid var(--line);border-radius:12px;padding:1.15rem;margin:0 0 1rem;min-width:0}.grid>.card{margin:0}.tag{background:#e2ede6;color:#1c4637;font-weight:650;font-size:.8rem;padding:.23rem .54rem;border-radius:99px;display:inline-block;margin-bottom:.35rem}label{display:block;font-weight:650}input,textarea,select{font:inherit;color:var(--ink);display:block;width:100%;padding:.58rem;border:1px solid #82948a;border-radius:6px;margin:.22rem 0 .85rem;background:white;min-width:0}input[type=checkbox]{display:inline-block;width:auto;margin-right:.4rem}input[type=file]{background:var(--base)}textarea{min-height:5rem;resize:vertical}summary{cursor:pointer;font-weight:700}.filter .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.65rem}.metrics{margin-bottom:1rem}.metrics strong{display:block;font-size:1.7rem}.table{overflow:auto;border:1px solid var(--line);border-radius:10px;background:white}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:.72rem .85rem;border-bottom:1px solid var(--line);vertical-align:top}th{background:#e4ece6;white-space:nowrap}td a{font-weight:700}tbody tr:last-child td{border-bottom:none}.stack{display:grid;gap:.5rem}.stack>*{margin:0}.note{padding:.8rem;background:#f2f6f3;border-radius:7px;white-space:pre-wrap;overflow-wrap:anywhere}.warn{background:#faefd9;color:#624214}.plain{list-style:none;padding:0}.plain li{padding:.65rem 0;border-bottom:1px solid var(--line)}dl{margin:0}dt{font-weight:700}dd{margin:0 0 .8rem;white-space:pre-wrap;overflow-wrap:anywhere}code{overflow-wrap:anywhere}.check{font-weight:500;margin-bottom:1rem}legend{font-weight:750;padding:0 .25rem}.review[hidden]{display:none}
-@media(max-width:620px){main{padding-top:1.2rem}.table table,.table tbody,.table tr,.table td{display:block}.table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.table tr{padding:.7rem;border-bottom:1px solid var(--line)}.table td{border:none;padding:.22rem}.table td:empty{display:none}}
+*{box-sizing:border-box}body{margin:0;background:var(--base);color:var(--ink)}header.top{background:#142c28;color:white;padding:1rem max(1rem,calc((100% - 76rem)/2));white-space:normal}header.top a{color:white;text-decoration:none;font-weight:750}main{max-width:78rem;margin:auto;padding:2rem 1rem 4rem}main.narrow{max-width:46rem}h1,h2,h3,p{margin-top:0}h1{font-size:clamp(1.9rem,5vw,3rem);line-height:1.08;letter-spacing:-.045em;margin-bottom:.6rem}h2{font-size:1.35rem;letter-spacing:-.025em}h3{font-size:1rem}p{margin-bottom:1rem}.muted,small{color:var(--muted)}a{color:var(--brand);text-underline-offset:.16em}button,.button{font:inherit;font-weight:700;border:1px solid var(--brand);background:var(--brand);color:white;padding:.63rem 1rem;min-height:44px;display:inline-flex;align-items:center;text-decoration:none;border-radius:8px;cursor:pointer}.secondary{background:white;color:var(--brand)}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #b36c16;outline-offset:2px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem}.bar,.actions{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}.bar{justify-content:space-between;margin-bottom:1rem}.card,fieldset,details{background:white;border:1px solid var(--line);border-radius:12px;padding:1.15rem;margin:0 0 1rem;min-width:0}.grid>.card{margin:0}.tag{background:#e2ede6;color:#1c4637;font-weight:650;font-size:.8rem;padding:.23rem .54rem;border-radius:99px;display:inline-block;margin-bottom:.35rem}label{display:block;font-weight:650}input,textarea,select{font:inherit;color:var(--ink);display:block;width:100%;padding:.58rem;border:1px solid #82948a;border-radius:6px;margin:.22rem 0 .85rem;background:white;min-width:0}input[type=checkbox]{display:inline-block;width:auto;margin-right:.4rem}input[type=file]{background:var(--base)}textarea{min-height:5rem;resize:vertical}summary{cursor:pointer;font-weight:700}.filter .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.65rem}.metrics{margin-bottom:1rem}.metrics strong{display:block;font-size:1.7rem}.table{overflow:auto;border:1px solid var(--line);border-radius:10px;background:white}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:.72rem .85rem;border-bottom:1px solid var(--line);vertical-align:top}th{background:#e4ece6;white-space:nowrap}td a{font-weight:700}tbody tr:last-child td{border-bottom:none}.stack{display:grid;gap:.5rem}.stack>*{margin:0}.note{padding:.8rem;background:#f2f6f3;border-radius:7px;white-space:pre-wrap;overflow-wrap:anywhere}.warn{background:#faefd9;color:#624214}.plain{list-style:none;padding:0}.plain li{padding:.65rem 0;border-bottom:1px solid var(--line)}dl{margin:0}dt{font-weight:700}dd{margin:0 0 .8rem;white-space:pre-wrap;overflow-wrap:anywhere}code{overflow-wrap:anywhere}.check{font-weight:500;margin-bottom:1rem}legend{font-weight:750;padding:0 .25rem}.review[hidden]{display:none}
+.plain.priorities{padding:.35rem 1rem}.priorities .bar{margin:0}.priorities li:last-child{border:0}.priorities .tag{white-space:nowrap}.bar>div{min-width:0;overflow-wrap:anywhere}main{overflow-wrap:anywhere}@media print{header,form,.actions{display:none!important}}@media(max-width:620px){main{padding-top:1.2rem}.table table,.table tbody,.table tr,.table td{display:block}.table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.table tr{padding:.7rem;border-bottom:1px solid var(--line)}.table td{border:none;padding:.22rem}.table td:empty{display:none}}
 `;
 
 export function shell(title, body, { admin = false, narrow = false, script = '' } = {}) {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' + e(title) + ' | 7D Website Factory</title><style>' + css + '</style></head><body><header class="top">' +
-    (admin ? '<a href="/admin">7D Website Factory</a>' : '7D Website Design') + '</header><main id="main"' +
+    (admin ? '<a href="/admin">7D Website Factory</a> · <a href="/admin/sales">Daily sales</a>' : '7D Website Design') + '</header><main id="main"' +
     (narrow ? ' class="narrow"' : '') + '>' + body + '</main>' + script + '</body></html>';
 }
 
@@ -56,21 +56,21 @@ export function dashboard(rows, filters, industries, salespeople, counts, page, 
 
 export function salesPilot(offer, rows) {
   const path = '/admin/pilot';
-  const paid = rows.filter(row => ['paid','launched'].includes(row.status)).length;
+  const paid = rows.filter(row => row.outcome==='paid'||(!row.outcome&&['paid','launched'].includes(row.status))).length;
   const launches = rows.filter(row => row.status === 'launched').length;
   return shell('Sales pilot','<p><a href="/admin">← Prospects</a></p><div class="bar"><div><h1>Sales pilot</h1>' +
-    '<p class="muted">Shortlist ten businesses and work toward one paid launch.</p></div>' +
+    '<p class="muted">Try the optional payment offer with 25 businesses. Track gifts separately from payments.</p></div>' +
     '<a class="button" href="/admin">Choose prospects</a></div>' +
-    '<div class="grid metrics">' + [[rows.length,'On shortlist'],[paid,'Paid'],[launches,'Launched']].map(([n,label]) =>
+    '<div class="grid metrics">' + [[rows.length,'On shortlist'],[paid,'Paid'],[launches,'Launched'],[rows.filter(x=>x.outcome==='gift').length,'Gift accepted'],[rows.filter(x=>x.outcome==='pledged').length,'Awaiting payment']].map(([n,label]) =>
       '<div class="card"><strong>' + n + '</strong>' + label + '</div>').join('') + '</div>' +
-    '<details><summary>Pilot offer · ' + e(offerPrice(offer.setup_cents)) + ' setup' +
+    '<details><summary>Pilot offer · ' + e(offerPrice(offer.setup_cents)) + ' suggested' +
     (offer.monthly_cents ? ' · ' + e(offerPrice(offer.monthly_cents)) + '/month optional' : '') + '</summary>' +
     post(path,hidden('revision',offer.revision) + '<div class="grid">' +
-      input('setup','Setup price ($)',offer.setup_cents / 100,14,'inputmode="decimal" required') +
+      input('setup','Suggested payment ($)',offer.setup_cents / 100,14,'inputmode="decimal" required') +
       input('monthly','Optional hosting and edits ($/month)',offer.monthly_cents / 100,14,'inputmode="decimal" required') +
       input('days','Turnaround (business days)',offer.business_days,3,'inputmode="numeric" required') +
       input('revisions','Included revision rounds',offer.revisions,2,'inputmode="numeric" required') + '</div>' +
-      area('scope','What the setup includes',offer.scope,800) +
+      area('scope','What both options include',offer.scope,800) +
       input('sender','Sender name',offer.sender,100,'required') +
       area('mailing_address','Business mailing address for email',offer.mailing_address,300) +
       '<p class="muted">New drafts use these terms. Review saved drafts after changing your offer.</p>' +
@@ -78,7 +78,7 @@ export function salesPilot(offer, rows) {
     (rows.length ? '<div class="table"><table><thead><tr><th>Business</th><th>Wave</th><th>Status</th><th>Follow-up</th></tr></thead><tbody>' +
       rows.map(row => '<tr><td><a href="' + path + '/' + e(row.prospect_id) + '">' + e(row.name) +
         '</a><br><small>' + e([row.location,row.email].filter(Boolean).join(' · ')) +
-        '</small></td><td>Wave ' + e(row.wave) + '</td><td><span class="tag">' + e(pilotStatuses[row.status]) +
+        '</small></td><td>Wave ' + e(row.wave) + '</td><td><span class="tag">' + e(({gift:'Gift accepted',pledged:'Awaiting payment',paid:'Paid'})[row.outcome]||pilotStatuses[row.status]) +
         '</span></td><td>' + e(row.follow_up || '—') + '</td></tr>').join('') + '</tbody></table></div>'
       : '<p class="card">Use “Add to pilot” on a prospect to start your shortlist.</p>'), { admin:true });
 }
@@ -94,7 +94,7 @@ export function pilotProspect(prospect, entry, offer, previews) {
   return shell('Sales pilot · ' + prospect.name,'<p><a href="/admin/pilot">← Sales pilot</a></p><div class="bar"><div><h1>' +
     e(prospect.name) + '</h1><p class="muted">' + e(prospect.location) + '</p></div>' +
     '<a class="button secondary" href="' + record + '">Open business record</a></div><div class="grid">' +
-    '<section class="card"><h2>Track this prospect</h2>' +
+    '<section class="card"><h2>Track this prospect</h2><p><a href="/admin/sales/' + e(prospect.id) + '">Offer, gifts and payments</a></p>' +
     post(path + '/tracking',revision +
       select('wave','Outreach wave',{'1':'Wave 1','2':'Wave 2'},entry.wave) +
       select('status','Status',pilotStatuses,entry.status) +
@@ -184,7 +184,7 @@ export function prospect(p, evidence, previews, activities, inPilot) {
       (item.submissions.length ? '<ul class="plain">' + item.submissions.map(s => '<li><a href="/admin/submission/' + e(s.id) + '">Submission ' + e(s.created) + ' UTC</a></li>').join('') + '</ul>' : '') + '</div>';
   }).join('');
   return shell(p.name, '<p><a href="/admin">← Prospects</a></p><div class="bar"><div><h1>' + e(p.name) + '</h1><p class="muted">' +
-    e([p.industry,p.location,p.stage].filter(Boolean).join(' · ')) + '</p></div>' + pilotLink(p.id,inPilot) +
+    e([p.industry,p.location,p.stage].filter(Boolean).join(' · ')) + '</p></div>' + '<a href="/admin/sales/'+e(p.id)+'">Sales tools</a>' + pilotLink(p.id,inPilot) +
     '</div><div class="grid"><section><h2>Business record</h2><div class="card">' +
     post(path,hidden('revision',p.revision) + prospectInputs(p) + button('Save prospect')) + '</div><h2>Verification evidence</h2>' +
     '<ul class="plain card">' + (evidence.length ? evidence.map(x => '<li><strong>' + e(x.source) + '</strong> ' +

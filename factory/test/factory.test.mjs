@@ -78,7 +78,7 @@ test('sales pilot uses existing prospects and approved previews, and tracks a pa
   const detail = pilot + '/' + prospect;
   assert.equal((await call(pilot,undefined,{ private:false })).status,403);
   assert.match(await (await call('/admin')).text(),/Add to pilot/);
-  assert.match(await (await call(pilot)).text(),/\$499 setup/);
+  assert.match(await (await call(pilot)).text(),/\$1,000 suggested/);
   assert.equal((await call(detail + '/add',{}, { origin:'https://other.example' })).status,403);
   assert.equal((await call(detail + '/add',{})).headers.get('location'),detail);
   assert.equal((await call(detail + '/add',{})).status,303);
@@ -89,14 +89,14 @@ test('sales pilot uses existing prospects and approved previews, and tracks a pa
   const draft = await (await call(detail)).text();
   assert.match(draft,/Website idea for Example Pressure Washing/);
   assert.match(draft,new RegExp('/showcase/' + preview));
-  assert.match(draft,/\$499/);
+  assert.match(draft,/\$1,000/);
   assert.doesNotMatch(draft,/Copy email/);
   const settings = { setup:'549.50',monthly:'29',days:'7',revisions:'1',scope:'One page and a quote form.',
     sender:'Nate',mailing_address:'PO Box 1, Example, TX 00000',revision:'0' };
   assert.equal((await call(pilot,{ ...settings,setup:'2e3' })).status,400);
   assert.equal((await call(pilot,settings)).status,303);
   assert.equal((await call(pilot,settings)).status,409);
-  assert.match(await (await call(pilot)).text(),/\$549\.50 setup/);
+  assert.match(await (await call(pilot)).text(),/\$549\.50 suggested/);
   assert.match(await (await call(detail)).text(),/Copy email/);
   assert.equal((await call(detail + '/draft',{ subject:'An idea for your business',body:'A revised offer',revision:'1' })).status,303);
   assert.equal((await call(detail + '/tracking',{ wave:'2',status:'paid',follow_up:'2026-12-01',notes:'Deposit in',revision:'1' })).status,409);
