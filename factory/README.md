@@ -60,3 +60,27 @@ The repository config has a placeholder database ID and no public route. Set up 
 - [D1 Workers binding](https://developers.cloudflare.com/d1/worker-api/)
 - [D1 limits](https://developers.cloudflare.com/d1/platform/limits/)
 - [Cloudflare Pages direct uploads](https://developers.cloudflare.com/pages/get-started/direct-upload/)
+
+## Daily sales and checkout
+
+Open **Daily sales** in the existing admin navigation. Follow-ups use the Sales Pilot record and America/Chicago calendar dates. Saving a first reminder adds the prospect to the pilot. Reminders and interest alerts appear in the dashboard on refresh. No email or SMS is sent. Counts are anonymous aggregates for Factory showcase visits and clicks, not analytics inside third-party sites. Browsers that signal DNT or Global Privacy Control skip collection. Review approval and contact preferences before sharing.
+
+Set Package 1 in Sales pilot. Set Package 2 and setup commission under Reports & pricing. Both packages use the pilot turnaround and revision limit. Verify scope, price and sales assignment before creating a proposal. Every proposal locks those terms for 14 days. Share its private link only with the intended buyer. Printing hides checkout controls. Optional monthly work requires a separate agreement. Reports count existing pilot paid/launched statuses for conversion and verified Stripe setup amounts for revenue and estimated commission. Refunds and payouts require separate reconciliation.
+
+### Release checklist
+
+1. Apply migrations including 0003_sales.sql to the target D1 before the Worker change. Preserve Access protection and existing settings. Include the quarter-hour trigger from wrangler.toml in the deployment config. It checks pending payments and prunes old interest records.
+2. The separately delivered 7D-Sharing-Cards.zip has a private index and 236 images keyed by staging preview UUID. Verify the index against the target database. Extract only cards/ into factory/cards/. Keep index.csv outside the assets directory. Add this block to the local deployment config:
+
+```toml
+[assets]
+directory = "./cards"
+binding = "CARDS"
+run_worker_first = true
+```
+
+   Keep Worker-first routing enabled. Confirm raw /UUID.jpg and unapproved /card/UUID.jpg paths return 404. Confirm approved showcase links return an image and the demo matches it. Check rights before approval. The cards summarize the saved Package 1 archive. They do not replace any hosted demo or verify its current contents.
+3. Checkout defaults off. For isolated test payments configure CHECKOUT_MODE = "test" under vars and set STRIPE_SECRET as a Worker secret with a matching Stripe test key. Use a stable hostname. Never store a key in git. Check a successful test purchase, cancellation, duplicate return, commission and onboarding. The server retrieves Stripe sessions on buyer return, manual refresh and scheduled reconciliation. It uses card payments only. Keep live mode off until merchant approval. Production requires a separate database, live secret and explicit live mode. Do not change modes with outstanding sessions.
+4. A canceled checkout can resume from the proposal until Stripe expires it. An expired session voids that proposal. If session creation is interrupted, retry on the same origin using the same proposal. For unresolved pending attempts, verify the processor record before manual intervention. Only the matching success link unlocks the one-time customer intake. Use the existing replacement code workflow if they leave before submitting.
+5. Run npm test. The checkout test uses a simulated processor and does not charge a card. To roll back, restore the prior Worker and retain all order records. Review pending orders separately.
+

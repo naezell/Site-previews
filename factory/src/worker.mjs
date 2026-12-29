@@ -1,3 +1,5 @@
+import {sales,tracker,interest} from './sales.mjs';
+import {orderPage,sweep} from './orders.mjs';
 import { administrator, boundedForm, digest, newCode, requireSameOrigin } from './auth.mjs';
 import { completion, escape, field, identity, images, linkField, pilotEmail, pilotStatuses, Problem, qualifying, siteContent, stages, verification } from './model.mjs';
 import { quality, renderSite } from './render.mjs';
@@ -12,7 +14,7 @@ const responseHeaders = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
   'X-Robots-Tag': 'noindex, nofollow',
-  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src https:; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src https:; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
 };
 
 function send(body, status = 200, headers = {}) {
@@ -181,7 +183,7 @@ async function validInvite(db, request, preview, form) {
   return { code, hash };
 }
 
-async function customer(db, request, path) {
+async function customer(db, request, path, env) {
   const hit = match(path,'/(showcase|demo|design)/(' + uuid + ')(/submit)?');
   if (!hit) return missing();
   const [,surface,id,submit] = hit;
@@ -190,7 +192,12 @@ async function customer(db, request, path) {
     AND p.stage <> 'Closed / Not interested'`,id);
   if (!preview) return missing();
   if (request.method === 'GET' && !submit) {
-    if (surface === 'showcase') return send(view.showcase(preview));
+    if (surface === 'showcase') {
+      const card=env.CARDS?new URL('/card/'+id+'.jpg',request.url).href:'';
+      const tags='<meta property="og:title" content="'+escape(preview.name)+' · Website concept"><meta property="og:description" content="Review your website concept from 7D Business Solutions.">'+
+        (card?'<meta property="og:image" content="'+escape(card)+'"><meta name="twitter:card" content="summary_large_image">':'');
+      return send(view.showcase(preview).replace('</head>',()=>tags+'</head>').replace('</main>','<small>We count visits and button clicks to improve follow-up.</small></main><script src="/interest.js" defer></script>'));
+    }
     if (surface === 'demo' && preview.content) return send(renderSite(baseline(preview),{ design:'/design/' + id }));
     if (surface === 'design') return send(view.codeForm(preview));
     return missing();
@@ -419,7 +426,8 @@ async function manageDraft(db, request, id, action, actor) {
   return missing();
 }
 
-async function admin(db, request, url, actor) {
+async function admin(db, request, url, actor, env) {
+  if(match(url.pathname,'/admin/sales(?:/'+uuid+')?'))return sales(db,request,url,env,{send,redirect,missing,pilotNumber,pilotRevision,dateField});
   const path = url.pathname;
   if (path === '/admin' && request.method === 'GET') return list(db,url);
   if (path === '/admin/pilot') return salesPilot(db,request);
@@ -455,6 +463,7 @@ async function admin(db, request, url, actor) {
 }
 
 export default {
+  async scheduled(event,env){await sweep(database(env),env)},
   async fetch(request,env,ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -464,8 +473,29 @@ export default {
       if (request.method === 'GET' && path === '/') return redirect('/admin');
       if (request.method === 'GET' && path === '/intake.js') return send(view.intakeScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
       const db = database(env);
-      if (path === '/admin' || path.startsWith('/admin/')) return await admin(db,request,url,await administrator(request,env,ctx?.access));
-      return await customer(db,request,path);
+      if (path === '/admin' || path.startsWith('/admin/')) return await admin(db,request,url,await administrator(request,env,ctx?.access),env);
+      const proposal=match(path,'/proposal/('+uuid+')');
+      if(proposal){
+        const proposalSend=(body,status,headers)=>send(body,status,{
+          ...headers,'Referrer-Policy':'no-referrer',
+          'Content-Security-Policy':responseHeaders['Content-Security-Policy'].replace("form-action 'self'", "form-action 'self' https://checkout.stripe.com")
+        });
+        return await orderPage(db,env,request,url,proposal[1],{send:proposalSend,redirect,missing,limit});
+      }
+      const event=match(path,'/interest/('+uuid+')/(visits|opens|designs)');
+      if(event&&request.method==='POST'){
+        await interest(db,request,event[1],event[2],limit);
+        return send(null,204);
+      }
+      if(path==='/interest.js')return send(tracker,200,{'Content-Type':'text/javascript'});
+      const card=match(path,'/card/('+uuid+')[.]jpg');
+      if(card&&env.CARDS&&request.method==='GET'){
+        if(!await db.one('SELECT id FROM previews WHERE id=? AND approved=1',card[1]))return missing();
+        const asset=await env.CARDS.fetch(new Request(url.origin+'/'+card[1]+'.jpg'));
+        if(!asset.ok)return missing();
+        return send(asset.body,200,{'Content-Type':'image/jpeg'});
+      }
+      return await customer(db,request,path,env);
     } catch (error) {
       const duplicate = /UNIQUE constraint failed: (prospects.identity|previews.url)/.test(error.message);
       const status = error instanceof Problem ? error.status : duplicate ? 409 : 500;
