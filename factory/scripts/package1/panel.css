@@ -1,0 +1,22 @@
+#p1{background:#f6f5ef;color:#172523;padding:clamp(32px,6vw,88px) 5%;font:16px/1.55 system-ui,sans-serif;letter-spacing:normal;text-align:left;overflow-wrap:anywhere}
+#p1 *{box-sizing:border-box}
+#p1 .p1-grid{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr);gap:clamp(24px,5vw,88px);align-items:center;max-width:1160px;margin:auto}
+#p1 .p1-cover{background:var(--p1-ink);color:white;border-radius:18px;padding:clamp(24px,4vw,54px);position:relative;overflow:hidden;isolation:isolate}
+#p1 .p1-cover:after{content:"";position:absolute;right:-80px;top:-116px;width:260px;height:260px;border-radius:100%;background:repeating-radial-gradient(transparent 0 10px,#ffffff27 11px 12px);z-index:-1}
+#p1 small{font:700 12px/1.5 system-ui,sans-serif;letter-spacing:1.4px;color:inherit;text-transform:uppercase}
+#p1 h2{color:inherit;font:600 clamp(29px,3.1vw,48px)/1.1 Georgia,serif;letter-spacing:-.035em;margin:12px 0 18px;text-transform:none;max-width:none}
+#p1 p{font:400 16px/1.55 system-ui,sans-serif;color:inherit;margin:10px 0 16px;max-width:55ch;opacity:1}
+#p1 details{border-bottom:1px solid #bdc8c2;padding:0;background:none;border-radius:0;color:inherit}
+#p1 summary{cursor:pointer;font:650 16px/1.5 system-ui,sans-serif;display:list-item;list-style:revert;padding:14px 0;color:inherit}
+#p1 summary:after{display:none}
+#p1 .p1-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+#p1 a{display:inline-flex;align-items:center;min-height:44px;font:650 15px/1.4 system-ui,sans-serif;text-decoration:underline;text-underline-offset:4px;color:inherit}
+#p1 a.p1-btn{padding:12px 17px;border-radius:8px;text-decoration:none;background:var(--p1-ink);color:white}
+#p1 .p1-cover a.p1-btn{background:white;color:var(--p1-ink);margin-top:18px}
+#p1 a:focus-visible,#p1 summary:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+@media(max-width:780px){#p1 .p1-grid{grid-template-columns:1fr}}
+@media(max-width:600px){body{overflow-wrap:anywhere}img{max-width:100%}input,select,textarea{max-width:100%;font-size:16px}}
+#p1 .p1-more{max-width:1160px;margin:36px auto 0}
+#p1 .p1-more figure{margin:0}
+#p1 .p1-more img{display:block;width:100%;height:auto}
+#p1 .p1-more a{margin-right:18px}
