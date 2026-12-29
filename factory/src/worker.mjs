@@ -69,7 +69,7 @@ async function salesPilot(db, request, id, action) {
   if (!id && request.method === 'GET') {
     const [settings,rows] = await Promise.all([
       offer(),
-      db.all(`SELECT s.*,p.name,p.location,p.email FROM sales_pilot_prospects s
+      db.all(`SELECT s.*,p.name,p.location,p.email,(SELECT state FROM proposals WHERE prospect_id=s.prospect_id AND state<>'void') outcome FROM sales_pilot_prospects s
         JOIN prospects p ON p.id=s.prospect_id ORDER BY s.wave,
         CASE WHEN s.follow_up='' THEN 1 ELSE 0 END,s.follow_up,p.name COLLATE NOCASE,p.id`)
     ]);
@@ -111,6 +111,7 @@ async function salesPilot(db, request, id, action) {
     const wave = field(form,'wave',1,true);
     const status = field(form,'status',16,true);
     if (!['1','2'].includes(wave) || !Object.hasOwn(pilotStatuses,status)) throw new Problem(400,'Choose a pilot wave and status.');
+    if(status==='paid' && await db.one("SELECT id FROM proposals WHERE prospect_id=? AND state NOT IN ('paid','void')",id))throw new Problem(409,'Confirm receipt in Sales tools for this offer.');
     if (status === 'draft' && !entry.body) throw new Problem(400,'Create an outreach draft first.');
     result = await db.run(`UPDATE sales_pilot_prospects SET wave=?,status=?,follow_up=?,notes=?,revision=revision+1
       WHERE prospect_id=? AND revision=?`,wave,status,dateField(form,'follow_up'),field(form,'notes',1800),id,revision);
@@ -427,7 +428,7 @@ async function manageDraft(db, request, id, action, actor) {
 }
 
 async function admin(db, request, url, actor, env) {
-  if(match(url.pathname,'/admin/sales(?:/'+uuid+')?'))return sales(db,request,url,env,{send,redirect,missing,pilotNumber,pilotRevision,dateField});
+  if(match(url.pathname,'/admin/sales(?:/'+uuid+')?'))return sales(db,request,url,env,{actor,send,redirect,missing,pilotNumber,pilotRevision,dateField});
   const path = url.pathname;
   if (path === '/admin' && request.method === 'GET') return list(db,url);
   if (path === '/admin/pilot') return salesPilot(db,request);
@@ -477,7 +478,7 @@ export default {
       const proposal=match(path,'/proposal/('+uuid+')');
       if(proposal){
         const proposalSend=(body,status,headers)=>send(body,status,{
-          ...headers,'Referrer-Policy':'no-referrer',
+          ...headers,'Referrer-Policy':'same-origin',
           'Content-Security-Policy':responseHeaders['Content-Security-Policy'].replace("form-action 'self'", "form-action 'self' https://checkout.stripe.com")
         });
         return await orderPage(db,env,request,url,proposal[1],{send:proposalSend,redirect,missing,limit});

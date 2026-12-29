@@ -28,7 +28,7 @@ export function pilotEmail(prospect, offer, preview) {
     body:'Hi ' + prospect.name + ' team,\n\nI’m ' + offer.sender +
       ' with 7D Business Solutions. I put together a one-page website concept for your business.\n\n' +
       'Here’s the independent preview: ' + preview + '\n\n' +
-      'If you like the direction, I can launch a site on a domain you own for ' + offerPrice(offer.setup_cents) +
+      'If you like it and think it’s worth ' + offerPrice(offer.setup_cents) + ', I’d appreciate the payment. Otherwise, consider it a gift. You can keep the website either way. Your domain is separate' +
       '. ' + offer.scope + (offer.revisions ? ' ' + revisions + ' included.' : '') +
       ' I aim to launch within ' + offer.business_days +
       ' business days after receiving your approved content and domain access.' + hosting +

@@ -63,20 +63,65 @@ test('Stripe test double verifies exact payment, records commission once and gat
  const session={id:'cs_test_1',url:'https://checkout.stripe.com/c/pay/test',currency:'usd',mode:'payment',livemode:false,
   payment_status:'paid',payment_intent:'pi_test',amount_total:1,status:'complete',client_reference_id:url.split('/').pop()};
  t.mock.method(globalThis,'fetch',async (path,opts)=>{
-  if(opts.method==='POST')assert.equal(opts.body.get('line_items[0][price_data][unit_amount]'),'49900');
+  if(opts.method==='POST')assert.equal(opts.body.get('line_items[0][price_data][unit_amount]'),'100000');
   return Response.json(session);
  });
  const pay=await call(url,{accept:'yes',price:'0'});
  assert.equal(pay.headers.get('Location'),session.url);
  const success=url+'?session_id=cs_test_1';
  assert.equal((await call(success)).status,409);
- session.amount_total=49900;
+ session.amount_total=100000;
  await app.scheduled({},env);await app.scheduled({},env);
  assert.equal(db.prepare('SELECT status FROM sales_pilot_prospects').get().status,'paid');
- assert.match(await (await call('/admin/sales')).text(),/\$49.90 commission/);
+ assert.match(await (await call('/admin/sales')).text(),/\$100 commission/);
  assert.doesNotMatch(await (await call(url,{})).text(),/Continue to onboarding/);
  const html=await (await call(success,{})).text();
  const code=html.match(/<code>(.*?)<\/code>/)[1];
  assert.equal((await call(success,{})).status,409);
  assert.match(await (await call('/design/'+v,{code})).text(),/Your website details/);
+});
+
+test('gift is free, private, tracked after launch and never converted to paid by mistake',async()=>{
+ const {db,call,quote,detail,p,v}=fixture();
+ const path=await quote(),id=path.split('/').pop();
+ const offer=await (await call(path)).text();
+ assert.match(offer,/\$1,000 suggested payment/);
+ assert.match(offer,/Accept as a gift/);
+ const response=await call(path,{choice:'gift'});
+ assert.equal(response.status,303);
+ const receipt=response.headers.get('Location');
+ assert.match(await (await call(receipt)).text(),/Gift accepted/);
+ assert.equal((await call(path,{choice:'pledged'})).status,200);
+ assert.doesNotMatch(await (await call(path,{})).text(),/Continue to onboarding/);
+ assert.equal((await call(receipt,{action:'feedback',feedback:'Great <site>',referral:'Can introduce my neighbor'})).status,303);
+ const result=await call(receipt,{});
+ const code=(await result.text()).match(/<code>(.*?)<\/code>/)[1];
+ assert.equal((await call('/design/'+v,{code})).status,200);
+ assert.equal((await call(detail,{action:'received',id,verified:'yes'})).status,409);
+ assert.equal((await call(detail,{action:'relationship',id,revision:'0',bookkeeping:'interested',upgrade:'quoted'})).status,303);
+ assert.match(await (await call(detail)).text(),/Great &lt;site&gt;/);
+ db.exec("update sales_pilot_prospects set status='launched'");
+ assert.match(await (await call('/admin/pilot')).text(),/<strong>0<\/strong>Paid.*<strong>1<\/strong>Gift accepted/);
+ assert.match(await (await call('/admin/sales')).text(),/0 paid proposals · 1 gifts/);
+ assert.equal(db.prepare('SELECT bookkeeping FROM proposals WHERE prospect_id=?').get(p).bookkeeping,'interested');
+});
+test('voluntary payment intention is not revenue until privately confirmed',async()=>{
+ const {call,detail,quote,db}=fixture();
+ const path=await quote(),id=path.split('/').pop();
+ const res=await call(path,{choice:'pledged'});
+ assert.match(await (await call(res.headers.get('Location'))).text(),/Awaiting voluntary payment/);
+ assert.match(await (await call('/admin/sales')).text(),/\$0 collected/);
+ const data={action:'received',id};
+ assert.equal((await call(detail,data)).status,400);
+ data.verified='yes';
+ assert.equal((await call(detail,data)).status,303);
+ assert.equal((await call(detail,data)).status,409);
+ assert.match(await (await call('/admin/sales')).text(),/\$1,000 collected/);
+ assert.match(db.prepare('SELECT payment FROM proposals').get().payment,/local-developer/);
+});
+test('Package 2 rejects gift and offline pledge requests',async()=>{
+ const {call,quote}=fixture();
+ await call('/admin/sales',{revision:'0',setup:'1700',commission:'0',scope:'Custom work',monthly:'0'});
+ const path=await quote('2','0-1');
+ for(const choice of ['gift','pledged'])assert.equal((await call(path,{choice})).status,409);
 });

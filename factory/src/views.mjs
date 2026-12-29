@@ -56,21 +56,21 @@ export function dashboard(rows, filters, industries, salespeople, counts, page, 
 
 export function salesPilot(offer, rows) {
   const path = '/admin/pilot';
-  const paid = rows.filter(row => ['paid','launched'].includes(row.status)).length;
+  const paid = rows.filter(row => row.outcome==='paid'||(!row.outcome&&['paid','launched'].includes(row.status))).length;
   const launches = rows.filter(row => row.status === 'launched').length;
   return shell('Sales pilot','<p><a href="/admin">← Prospects</a></p><div class="bar"><div><h1>Sales pilot</h1>' +
-    '<p class="muted">Shortlist ten businesses and work toward one paid launch.</p></div>' +
+    '<p class="muted">Try the optional payment offer with 25 businesses. Track gifts separately from payments.</p></div>' +
     '<a class="button" href="/admin">Choose prospects</a></div>' +
-    '<div class="grid metrics">' + [[rows.length,'On shortlist'],[paid,'Paid'],[launches,'Launched']].map(([n,label]) =>
+    '<div class="grid metrics">' + [[rows.length,'On shortlist'],[paid,'Paid'],[launches,'Launched'],[rows.filter(x=>x.outcome==='gift').length,'Gift accepted'],[rows.filter(x=>x.outcome==='pledged').length,'Awaiting payment']].map(([n,label]) =>
       '<div class="card"><strong>' + n + '</strong>' + label + '</div>').join('') + '</div>' +
-    '<details><summary>Pilot offer · ' + e(offerPrice(offer.setup_cents)) + ' setup' +
+    '<details><summary>Pilot offer · ' + e(offerPrice(offer.setup_cents)) + ' suggested' +
     (offer.monthly_cents ? ' · ' + e(offerPrice(offer.monthly_cents)) + '/month optional' : '') + '</summary>' +
     post(path,hidden('revision',offer.revision) + '<div class="grid">' +
-      input('setup','Setup price ($)',offer.setup_cents / 100,14,'inputmode="decimal" required') +
+      input('setup','Suggested payment ($)',offer.setup_cents / 100,14,'inputmode="decimal" required') +
       input('monthly','Optional hosting and edits ($/month)',offer.monthly_cents / 100,14,'inputmode="decimal" required') +
       input('days','Turnaround (business days)',offer.business_days,3,'inputmode="numeric" required') +
       input('revisions','Included revision rounds',offer.revisions,2,'inputmode="numeric" required') + '</div>' +
-      area('scope','What the setup includes',offer.scope,800) +
+      area('scope','What both options include',offer.scope,800) +
       input('sender','Sender name',offer.sender,100,'required') +
       area('mailing_address','Business mailing address for email',offer.mailing_address,300) +
       '<p class="muted">New drafts use these terms. Review saved drafts after changing your offer.</p>' +
@@ -78,7 +78,7 @@ export function salesPilot(offer, rows) {
     (rows.length ? '<div class="table"><table><thead><tr><th>Business</th><th>Wave</th><th>Status</th><th>Follow-up</th></tr></thead><tbody>' +
       rows.map(row => '<tr><td><a href="' + path + '/' + e(row.prospect_id) + '">' + e(row.name) +
         '</a><br><small>' + e([row.location,row.email].filter(Boolean).join(' · ')) +
-        '</small></td><td>Wave ' + e(row.wave) + '</td><td><span class="tag">' + e(pilotStatuses[row.status]) +
+        '</small></td><td>Wave ' + e(row.wave) + '</td><td><span class="tag">' + e(({gift:'Gift accepted',pledged:'Awaiting payment',paid:'Paid'})[row.outcome]||pilotStatuses[row.status]) +
         '</span></td><td>' + e(row.follow_up || '—') + '</td></tr>').join('') + '</tbody></table></div>'
       : '<p class="card">Use “Add to pilot” on a prospect to start your shortlist.</p>'), { admin:true });
 }
@@ -94,7 +94,7 @@ export function pilotProspect(prospect, entry, offer, previews) {
   return shell('Sales pilot · ' + prospect.name,'<p><a href="/admin/pilot">← Sales pilot</a></p><div class="bar"><div><h1>' +
     e(prospect.name) + '</h1><p class="muted">' + e(prospect.location) + '</p></div>' +
     '<a class="button secondary" href="' + record + '">Open business record</a></div><div class="grid">' +
-    '<section class="card"><h2>Track this prospect</h2>' +
+    '<section class="card"><h2>Track this prospect</h2><p><a href="/admin/sales/' + e(prospect.id) + '">Offer, gifts and payments</a></p>' +
     post(path + '/tracking',revision +
       select('wave','Outreach wave',{'1':'Wave 1','2':'Wave 2'},entry.wave) +
       select('status','Status',pilotStatuses,entry.status) +

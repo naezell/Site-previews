@@ -1,4 +1,5 @@
-import {escape as e,offerPrice as money,Problem} from './model.mjs';
+import {giftOffer,choose,accepted,feedback,labels} from './optional.mjs';
+import {escape as e,offerPrice as money,Problem,field} from './model.mjs';
 import {boundedForm,newCode,digest} from './auth.mjs';
 import {shell} from './views.mjs';
 
@@ -46,19 +47,30 @@ export async function orderPage(db,env,request,url,id,{send,redirect,missing,lim
  const base='/proposal/'+q.id;
  const receipt=url.searchParams.get('session_id');
  const post=request.method==='POST';
- const wrap=body=>send(shell('Website proposal','<p class="tag">7D Business Solutions · Package '+q.package+'</p><h1>'+e(q.name)+'</h1>'+body,{narrow:true}),200,{'Referrer-Policy':'no-referrer'});
+ const wrap=body=>send(shell('Website proposal','<p class="tag">7D Business Solutions · Package '+q.package+'</p><h1>'+e(q.name)+'</h1>'+body,{narrow:true}),200,{'Referrer-Policy':'same-origin'});
  if(q.state==='pending'&&q.session&&q.session===receipt){
   await reconcile(db,env,q);
   q.state=(await db.one('SELECT state FROM proposals WHERE id=?',id)).state;
  }
- if(q.state==='paid'){
-  if(!receipt||q.session!==receipt)return wrap('<p>Paid. Use your checkout confirmation link to complete your website details.</p>');
-  if(await db.one('SELECT 1 FROM submissions WHERE invite_hash=?',q.onboarding_hash))return wrap('<p>Thank you. Your details are with the team for review.</p>');
-  if(!post)return wrap('<h2>Payment confirmed</h2><p>Have your service list, preferred domain, hours, logo and authorized photos ready. Add domain preferences in the instructions.</p><form method="post"><button>Start website details</button></form>');
+ if(accepted(q)){
+  const key=url.searchParams.get('receipt');
+  const authorized=q.receipt_hash?key&&key.length===24&&await digest(key)===q.receipt_hash:receipt&&q.session===receipt;
+  if(!authorized)return wrap('<p>'+labels[q.state]+'. Use your confirmation link or ask 7D for your website details code.</p>');
+  const data=post?await boundedForm(request,8192):null;
+  if(data?.get('action')==='feedback'){
+   const note=field(data,'feedback',1000),ref=field(data,'referral',500);
+   if(!note&&!ref)throw new Problem(400,'Add a testimonial or referral first.');
+   await db.run("UPDATE proposals SET feedback=?,referral=? WHERE id=? AND feedback='' AND referral=''",note,ref,id);
+   return redirect(url.pathname+url.search);
+  }
+  const invite=q.feedback||q.referral?'<p>Thank you for your feedback.</p>':feedback();
+
+  if(await db.one('SELECT 1 FROM submissions WHERE invite_hash=?',q.onboarding_hash))return wrap('<p>Thank you. Your details are with the team for review.</p>'+invite);
+  if(!post)return wrap('<h2>'+labels[q.state]+'</h2>'+(q.state==='pledged'?'<p>Contact the person who sent this link to arrange the voluntary payment. You can still continue now.</p>':'')+'<p>Save this private confirmation link for feedback. Have your service list, preferred domain, hours, logo and authorized photos ready. Add domain preferences in the instructions.</p><form method="post"><button>Start website details</button></form>'+invite);
   if(q.onboarding_hash)throw new Problem(409,'Onboarding already started. Ask your salesperson for a replacement code if needed.');
   const code=newCode(),hash=await digest(code);
   const [issued]=await db.batch([
-   db.statement("UPDATE proposals SET onboarding_hash=? WHERE id=? AND onboarding_hash IS NULL AND state='paid'",hash,id),
+   db.statement("UPDATE proposals SET onboarding_hash=? WHERE id=? AND onboarding_hash IS NULL AND state IN ('paid','pledged','gift')",hash,id),
    db.statement('UPDATE invites SET revoked=1 WHERE preview_id=? AND used=0 AND EXISTS(SELECT 1 FROM proposals WHERE onboarding_hash=?)',q.preview_id,hash),
    db.statement('INSERT INTO invites(hash,preview_id,expires) SELECT onboarding_hash,preview_id,unixepoch()+604800 FROM proposals WHERE id=? AND onboarding_hash=?',id,hash)
   ]);
@@ -68,7 +80,9 @@ export async function orderPage(db,env,request,url,id,{send,redirect,missing,lim
  if(q.state==='void'||q.expires<=Date.now()/1000)return wrap('<p>This offer has expired. Contact your salesperson for assistance.</p>');
  if(post){
   await limit(db,'pay:'+id,15,3600);
-  if(!checkoutReady(env)|| (await boundedForm(request,2048)).get('accept')!=='yes')throw new Problem(400,'Check availability and accept the proposal first.');
+  const data=await boundedForm(request,2048);
+  if(data.has('choice'))return redirect(await choose(db,q,data.get('choice'),checkoutReady(env)));
+  if(!checkoutReady(env)|| data.get('accept')!=='yes')throw new Problem(400,'Check availability and accept the proposal first.');
   let session;
   if(q.session){
    session=await reconcile(db,env,q);
@@ -89,9 +103,9 @@ export async function orderPage(db,env,request,url,id,{send,redirect,missing,lim
   if(new URL(session.url).origin!=='https://checkout.stripe.com')throw new Problem(502,'Invalid checkout.');
   return send(null,303,{Location:session.url,'Content-Security-Policy':"default-src 'none'; form-action 'self' https://checkout.stripe.com"});
  }
- return wrap('<p class="note">'+e(q.scope)+'</p><h2>'+money(q.setup)+' one-time setup</h2>'+
+ return wrap('<p class="note">'+e(q.scope)+'</p><h2>'+money(q.setup)+(q.package===1?' suggested payment':' one-time setup')+'</h2>'+
   (q.monthly?'<p>Optional service · '+money(q.monthly)+'/month. Arranged separately and excluded from checkout.</p>':'')+
   '<p>'+q.days+' business days after materials arrive · '+q.revisions+' revision rounds</p><p>Valid until '+new Date(q.expires*1000).toUTCString()+'</p>'+
   '<p><a href="/showcase/'+q.preview_id+'">Review your website concept</a></p>'+
-  (checkoutReady(env)?'<form method="post"><label class="check"><input type="checkbox" name="accept" value="yes" required>I accept the scope and setup price.</label><button>'+(env.CHECKOUT_MODE==='test'?'Test checkout':'Pay '+money(q.setup))+'</button></form>':'<p>Online checkout is off. Contact your salesperson to continue.</p>'));
+  giftOffer(q,checkoutReady(env))+(checkoutReady(env)?'<form method="post"><label class="check"><input type="checkbox" name="accept" value="yes" required>I accept the scope and setup price.</label><button>'+(env.CHECKOUT_MODE==='test'?'Test checkout':'Pay '+money(q.setup))+'</button></form>':q.package===1?'':'<p>Online checkout is off. Contact your salesperson to continue.</p>'));
 }

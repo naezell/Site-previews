@@ -1,5 +1,6 @@
 import {escape as e, qualifying, offerPrice as money, field, Problem} from './model.mjs';
 import {boundedForm, digest} from './auth.mjs';
+import {accepted,labels,relationship,record} from './optional.mjs';
 import {shell,select} from './views.mjs';
 import {reconcile, checkoutReady} from './orders.mjs';
 
@@ -10,13 +11,13 @@ const input=(name,label,value='',type='text')=>'<label>'+label+'<input type="'+t
 const form=(action,body,title)=>'<form method="post" action="'+action+'">'+body+'<button>'+title+'</button></form>';
 const page=(title,body)=>shell(title,'<p>'+(title==='Daily sales'?'':link(home,'Daily sales')+' · ')+link('/admin/pilot','Sales pilot')+'</p><h1>'+e(title)+'</h1>'+body,{admin:true});
 const closed=p=>['Published','Closed / Not interested','In production','Ready for approval'].includes(p.stage) ||
- ['declined','opted_out','paid','launched'].includes(p.status)||p.state==='paid'||p.verification==='independent';
+ ['declined','opted_out','paid','launched'].includes(p.status)||accepted(p)||p.verification==='independent';
 export function score(p) {
  return closed(p)?0:(p.verification==='owner_confirmed_none'?30:qualifying.includes(p.verification)?20:0)
   +(p.phone?10:0)+(p.email?10:0)+(p.sources?10:0)+(p.approved?20:0)
   +(p.visits?5:0)+(p.opens?5:0)+(p.designs?10:0);
 }
-const query=`SELECT p.*,s.status,s.follow_up,o.state,o.setup,o.commission,o.rep,o.id AS proposal,
+const query=`SELECT p.*,s.status,s.follow_up,o.state,o.setup,o.commission,o.rep,o.bookkeeping,o.upgrade,o.id AS proposal,
  (SELECT count(*) FROM evidence WHERE prospect_id=p.id) sources,
  (SELECT count(*) FROM previews WHERE prospect_id=p.id AND approved=1) approved,
  coalesce(a.visits,0) visits,coalesce(a.opens,0) opens,coalesce(a.designs,0) designs
@@ -29,13 +30,15 @@ function report(rows){
  for(const p of rows){
   if(!p.status&&!p.state)continue;
   const rep=(p.rep??p.salesperson)||'Unassigned';
-  if(!groups.has(rep))groups.set(rep,{total:0,paid:0,sales:0,fees:0});
+  if(!groups.has(rep))groups.set(rep,{total:0,paid:0,gifts:0,pledged:0,sales:0,fees:0});
   const g=groups.get(rep);g.total++;
-  if(p.state==='paid'||['paid','launched'].includes(p.status))g.paid++;
+  if(p.state==='gift')g.gifts++;
+  if(p.state==='pledged')g.pledged++;
+  if(p.state==='paid'||(!p.state&&['paid','launched'].includes(p.status)))g.paid++;
   if(p.state==='paid'){g.sales+=p.setup;g.fees+=Math.round(p.setup*p.commission/10000)}
  }
- return '<h2>Conversion by salesperson</h2><p>Paid or launched ÷ pilot and proposal records. Dollar totals include verified setup payments only. Commission is estimated per sale before refunds.</p><div class="grid">'+
- Array.from(groups,([rep,g])=>'<div class="card"><h3>'+e(rep)+'</h3><strong>'+g.paid+' / '+g.total+' converted · '+Math.round(100*g.paid/g.total)+'%</strong><br>'+money(g.sales)+' collected · '+money(g.fees)+' commission</div>').join('')+'</div>';
+ return '<h2>Conversion by salesperson</h2><p>Paid ÷ pilot and proposal records. Dollar totals include Stripe payments and manually confirmed receipts. Commission is estimated per sale before refunds.</p><div class="grid">'+
+ Array.from(groups,([rep,g])=>'<div class="card"><h3>'+e(rep)+'</h3><strong>'+g.paid+' / '+g.total+' converted · '+Math.round(100*g.paid/g.total)+'%</strong><br>'+g.gifts+' gifts · '+g.pledged+' awaiting payment<br>'+money(g.sales)+' collected · '+money(g.fees)+' commission</div>').join('')+'</div>';
 }
 function queue(rows,settings,offer,url,env){
  const active=rows.filter(p=>!closed(p));
@@ -54,11 +57,11 @@ function queue(rows,settings,offer,url,env){
  (due(p)?'<b>Due '+e(p.follow_up)+'</b>':p.follow_up?'Next '+e(p.follow_up):p.approved?'Approved for presentation':'Review preview first')+
  (hot(p)?' · <strong>High interest</strong>':'')+'<br><small>'+p.visits+' visits · '+p.opens+' opens · '+p.designs+' design clicks</small></div></div></li>').join('')||'<li>Nothing in this queue.</li>')+'</ul>'+
  (start?link(nav(Math.max(0,start-30)),'Previous'):'')+' '+(visible.length>start+30?link(nav(start+30),'Next 30'):'')+
- '<section id="reports">'+report(rows)+'<h2>Packages</h2><p>Package 1 · '+money(offer.setup_cents)+' setup · '+money(offer.monthly_cents)+'/month optional · '+link('/admin/pilot','Edit pilot offer')+'</p>'+
+ '<section id="reports">'+report(rows)+'<h2>Packages</h2><p>Package 1 · '+money(offer.setup_cents)+' suggested · '+money(offer.monthly_cents)+'/month optional · '+link('/admin/pilot','Edit pilot offer')+'</p>'+
  '<div class="card">'+form(home,input('revision','',settings.revision,'hidden')+input('setup','Package 2 setup ($, leave blank to disable)',settings.second_setup?settings.second_setup/100:'')+
  input('monthly','Optional monthly ($)',settings.second_monthly/100)+'<label>Package 2 scope<textarea name="scope">'+e(settings.second_scope)+'</textarea></label>'+
  input('commission','Commission on new setup sales (%)',settings.commission/100),'Save pricing')+'</div></section>'+
- '<h2>Proposal history</h2>'+rows.filter(p=>p.proposal).map(p=>'<p>'+link(home+'/'+p.id,p.name)+' · '+p.state+' · '+money(p.setup)+'</p>').join(''));
+ '<h2>Payment and gift history</h2><p>'+rows.filter(p=>p.state==='paid').length+' paid proposals · '+rows.filter(p=>p.state==='gift').length+' gifts · '+rows.filter(p=>p.state==='pledged').length+' awaiting payment</p>'+rows.filter(p=>p.proposal).map(p=>'<p>'+link(home+'/'+p.id,p.name)+' · '+labels[p.state]+' · '+money(p.state==='gift'?0:p.setup)+' · Bookkeeping '+e(p.bookkeeping)+' · Package 2 '+e(p.upgrade)+'</p>').join(''));
 }
 
 export const tracker=`if(!navigator.webdriver && navigator.globalPrivacyControl!==true && navigator.doNotTrack!=='1'){
@@ -98,6 +101,7 @@ export async function sales(db,request,url,env,helpers){
  const proposal=p.proposal?await db.one('SELECT * FROM proposals WHERE id=?',p.proposal):null;
  if(f){
   const action=f.get('action');
+  if(['received','relationship'].includes(action)){await record(db,proposal,f,helpers.actor);return redirect(back)}
   if(action==='refresh'&&proposal?.session){await reconcile(db,env,proposal);return redirect(back)}
   if(action==='void'&&proposal?.state==='open'&&f.get('id')===proposal.id){
    await db.run("UPDATE proposals SET state='void' WHERE id=? AND state='open'",proposal.id);
@@ -126,9 +130,10 @@ export async function sales(db,request,url,env,helpers){
  let body='<p>'+link('/admin/prospect/'+id,'Business & approvals')+(p.status?' · '+link('/admin/pilot/'+id,'Pilot & email'):'')+'</p>';
  if(proposal){
   const href=url.origin+'/proposal/'+proposal.id;
-  body+='<div class="card"><h2>Package '+proposal.package+' · '+proposal.state+'</h2><p>'+money(proposal.setup)+' · '+link(href,'Review printable proposal')+'</p><code>'+e(href)+'</code>'+
+  body+='<div class="card"><h2>Package '+proposal.package+' · '+labels[proposal.state]+'</h2><p>'+money(proposal.state==='gift'?0:proposal.setup)+' · '+link(href,'Review printable proposal')+'</p><code>'+e(href)+'</code>'+
     (proposal.state==='open'?form(back,hidden('void')+input('id','',proposal.id,'hidden'),'Withdraw proposal'):proposal.state==='pending'?form(back,hidden('refresh'),'Check Stripe payment'):'')+'</div>';
  }
+ if(proposal)body+=relationship(proposal,back,!['opted_out','declined'].includes(p.status));
  if(closed(p))return send(page(p.name,body+'<p>Outreach closed.</p>'));
  body+='<div class="grid"><div class="card"><h2>Next contact</h2>'+form(back,hidden('schedule')+input('follow_up','Central date · clear to remove',p.follow_up,'date'),'Save reminder')+
  '<p>'+e([p.phone,p.email].filter(Boolean).join(' · '))+'</p></div><div class="card"><h2>Last seven days</h2>'+score(p)+'/100 priority · '+p.visits+' visits · '+p.opens+' preview clicks · '+p.designs+' design clicks</div></div>';
@@ -139,12 +144,12 @@ export async function sales(db,request,url,env,helpers){
   const focus=/pool/i.test(p.industry)?'pool service requests':/tree/i.test(p.industry)?'tree work estimates':/landscap|lawn/i.test(p.industry)?'yard care requests':'requests for '+p.industry.toLowerCase();
   body+='<div class="card"><h3>'+e(v.label)+'</h3>'+link(address,'Showcase')+(env.CARDS?' · '+link('/card/'+v.id+'.jpg','Sharing image'):'')+
    '<p><b>Call</b> · Hi, this is '+e(offer.sender)+' from 7D Business Solutions. I put together a website idea for '+e(p.name)+' in '+e(p.location)+'. Could I send you a link to see how customers could reach you about '+e(focus)+'?</p>'+
-   '<label>Text after permission<textarea readonly>'+e('Here’s the website concept for '+p.name+'. Which service should customers see first? '+address+' — '+offer.sender+', 7D')+'</textarea></label>'+
+   '<label>Text after permission<textarea readonly>'+e('Here’s the website concept for '+p.name+'. If it’s worth '+money(offer.setup_cents)+' to you, I’d appreciate it. Otherwise it’s a gift. Which service should customers see first? '+address+' — '+offer.sender+', 7D')+'</textarea></label>'+
    '<p><b>Follow-up</b> · Would a call or a text be easier for handling '+e(focus)+' while you’re on a job?</p></div>';
  }
  if(!proposal)body+='<h2>New proposal</h2><div class="card">'+form(back,hidden('quote')+input('revision','',offer.revision+'-'+settings.revision,'hidden')+
   select('preview','Approved version',Object.fromEntries(previews.map(v=>[v.id,v.label])))+
-  select('package','Setup price',{1:'Package 1 · '+money(offer.setup_cents),...(settings.second_setup?{2:'Package 2 · '+money(settings.second_setup)}:{})})+
+  select('package','Offer',{1:'Package 1 · optional '+money(offer.setup_cents),...(settings.second_setup?{2:'Package 2 · '+money(settings.second_setup)}:{})})+
   '<p>Valid for 14 days. Review the scope and optional hosting before sharing.</p>','Create proposal')+'</div>';
  return send(page(p.name,body));
 }

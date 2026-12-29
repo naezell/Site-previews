@@ -65,7 +65,7 @@ The repository config has a placeholder database ID and no public route. Set up 
 
 Open **Daily sales** in the existing admin navigation. Follow-ups use the Sales Pilot record and America/Chicago calendar dates. Saving a first reminder adds the prospect to the pilot. Reminders and interest alerts appear in the dashboard on refresh. No email or SMS is sent. Counts are anonymous aggregates for Factory showcase visits and clicks, not analytics inside third-party sites. Browsers that signal DNT or Global Privacy Control skip collection. Review approval and contact preferences before sharing.
 
-Set Package 1 in Sales pilot. Set Package 2 and setup commission under Reports & pricing. Both packages use the pilot turnaround and revision limit. Verify scope, price and sales assignment before creating a proposal. Every proposal locks those terms for 14 days. Share its private link only with the intended buyer. Printing hides checkout controls. Optional monthly work requires a separate agreement. Reports count existing pilot paid/launched statuses for conversion and verified Stripe setup amounts for revenue and estimated commission. Refunds and payouts require separate reconciliation.
+Set Package 1 in Sales pilot. Set Package 2 and setup commission under Reports & pricing. Both packages use the pilot turnaround and revision limit. Verify scope, price and sales assignment before creating a proposal. Every proposal locks those terms for 14 days. Share its private link only with the intended buyer. Printing hides checkout controls. Optional monthly work requires a separate agreement. Reports count existing pilot paid/launched statuses for conversion and verified Stripe and manually confirmed setup amounts for revenue and estimated commission. Refunds and payouts require separate reconciliation.
 
 ### Release checklist
 
@@ -84,3 +84,9 @@ run_worker_first = true
 4. A canceled checkout can resume from the proposal until Stripe expires it. An expired session voids that proposal. If session creation is interrupted, retry on the same origin using the same proposal. For unresolved pending attempts, verify the processor record before manual intervention. Only the matching success link unlocks the one-time customer intake. Use the existing replacement code workflow if they leave before submitting.
 5. Run npm test. The checkout test uses a simulated processor and does not charge a card. To roll back, restore the prior Worker and retain all order records. Review pending orders separately.
 
+
+## Optional payment pilot
+
+The first Package 1 trial suggests $1,000 or a gift. Approve a preview, open Sales tools, create a Package 1 proposal and share the private proposal link with its intended owner. The showcase is for preview only. When checkout is disabled, owners may indicate interest in paying 7D directly. This is voluntary and never initiates a charge. Record a payment only after verifying receipt. A gift or an unpaid intention earns no commission. Both paths provide the same private intake. Deliver the completed files and guide manually after content approval. Domain registration and ongoing services are separate. The confirmation page requests optional private feedback and introductions. Record bookkeeping and Package 2 outcomes in Customer relationship. Package 2 is outside the gift offer.
+
+Use Payment and gift history for the final outcome even if the pilot stage later changes to launched. Payment totals include confirmed offline receipts. Keep checkout secrets absent unless enabling online payment deliberately.
