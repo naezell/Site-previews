@@ -125,3 +125,16 @@ test('Package 2 rejects gift and offline pledge requests',async()=>{
  const path=await quote('2','0-1');
  for(const choice of ['gift','pledged'])assert.equal((await call(path,{choice})).status,409);
 });
+test('only authenticated Daily sales opens trigger maintenance, with a 15-minute cooldown',async()=>{
+ const {db,env,call,v}=fixture();
+ const insert=()=>db.prepare("insert into interest(preview_id,day,visits) values(?,'2000-01-01',1)").run(v);
+ const count=()=>db.prepare('select count(*) n from interest').get().n;
+ insert();delete env.LOCAL_DEV;
+ assert.equal((await call('/admin/sales')).status,403);
+ assert.equal(count(),1);
+ env.LOCAL_DEV='1';
+ assert.equal((await call('/admin/sales')).status,200);
+ assert.equal(count(),0);
+ insert();await call('/admin/sales');
+ assert.equal(count(),1);
+});
