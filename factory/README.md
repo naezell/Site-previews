@@ -69,7 +69,7 @@ Set Package 1 in Sales pilot. Set Package 2 and setup commission under Reports &
 
 ### Release checklist
 
-1. Apply migrations including 0003_sales.sql to the target D1 before the Worker change. Preserve Access protection and existing settings. Include the quarter-hour trigger from wrangler.toml in the deployment config. It checks pending payments and prunes old interest records.
+1. Apply migrations including 0003_sales.sql to the target D1 before the Worker change. Preserve Access protection and existing settings. Opening Daily sales checks pending payments and prunes old interest records at most once every 15 minutes. This uses no cron slot.
 2. The separately delivered 7D-Sharing-Cards.zip has a private index and 236 images keyed by staging preview UUID. Verify the index against the target database. Extract only cards/ into factory/cards/. Keep index.csv outside the assets directory. Add this block to the local deployment config:
 
 ```toml
@@ -80,7 +80,7 @@ run_worker_first = true
 ```
 
    Keep Worker-first routing enabled. Confirm raw /UUID.jpg and unapproved /card/UUID.jpg paths return 404. Confirm approved showcase links return an image and the demo matches it. Check rights before approval. The cards summarize the saved Package 1 archive. They do not replace any hosted demo or verify its current contents.
-3. Checkout defaults off. For isolated test payments configure CHECKOUT_MODE = "test" under vars and set STRIPE_SECRET as a Worker secret with a matching Stripe test key. Use a stable hostname. Never store a key in git. Check a successful test purchase, cancellation, duplicate return, commission and onboarding. The server retrieves Stripe sessions on buyer return, manual refresh and scheduled reconciliation. It uses card payments only. Keep live mode off until merchant approval. Production requires a separate database, live secret and explicit live mode. Do not change modes with outstanding sessions.
+3. Checkout defaults off. For isolated test payments configure CHECKOUT_MODE = "test" under vars and set STRIPE_SECRET as a Worker secret with a matching Stripe test key. Use a stable hostname. Never store a key in git. Check a successful test purchase, cancellation, duplicate return, commission and onboarding. The server retrieves Stripe sessions on buyer return, manual refresh and dashboard maintenance. It uses card payments only. Keep live mode off until merchant approval. Production requires a separate database, live secret and explicit live mode. Do not change modes with outstanding sessions.
 4. A canceled checkout can resume from the proposal until Stripe expires it. An expired session voids that proposal. If session creation is interrupted, retry on the same origin using the same proposal. For unresolved pending attempts, verify the processor record before manual intervention. Only the matching success link unlocks the one-time customer intake. Use the existing replacement code workflow if they leave before submitting.
 5. Run npm test. The checkout test uses a simulated processor and does not charge a card. To roll back, restore the prior Worker and retain all order records. Review pending orders separately.
 

@@ -428,6 +428,11 @@ async function manageDraft(db, request, id, action, actor) {
 }
 
 async function admin(db, request, url, actor, env) {
+  if(request.method==='GET' && url.pathname==='/admin/sales'){
+    const lock=await db.run(`INSERT INTO attempts(bucket,hits,expires) VALUES('sales-maintenance',1,unixepoch()+900)
+      ON CONFLICT(bucket) DO UPDATE SET expires=excluded.expires WHERE expires<=unixepoch()`);
+    if(changed(lock))await sweep(db,env);
+  }
   if(match(url.pathname,'/admin/sales(?:/'+uuid+')?'))return sales(db,request,url,env,{actor,send,redirect,missing,pilotNumber,pilotRevision,dateField});
   const path = url.pathname;
   if (path === '/admin' && request.method === 'GET') return list(db,url);
