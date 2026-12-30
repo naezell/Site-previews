@@ -138,3 +138,24 @@ test('only authenticated Daily sales opens trigger maintenance, with a 15-minute
  insert();await call('/admin/sales');
  assert.equal(count(),1);
 });
+
+test('Access email reaches daily sales directly and only approved previews call the private card service',async()=>{
+ const {default:cards}=await import('../cards-private.mjs');
+ const {db,env,v}=fixture();
+ delete env.LOCAL_DEV;
+ env.ACCESS_AUD='sales-team';
+ const ctx={access:{aud:'sales-team',getIdentity:async()=>({email:'owner@example.com'})}};
+ const req=path=>new Request('https://factory.example.com'+path);
+ const dashboard=await app.fetch(req('/admin/sales'),env,ctx);
+ assert.equal(dashboard.status,200);
+ assert.match(await dashboard.text(),/Daily sales/);
+ let calls=0;
+ const assets={IMAGES:{fetch:async()=>{calls++;return new Response('jpg')}}};
+ env.CARDS={fetch:r=>cards.fetch(r,assets)};
+ assert.equal((await app.fetch(req('/'+v+'.jpg'),env)).status,404);
+ assert.equal((await cards.fetch(req('/index.csv'),assets)).status,404);
+ assert.equal((await app.fetch(req('/card/'+v+'.jpg'),env)).status,200);
+ db.exec('UPDATE previews SET approved=0');
+ assert.equal((await app.fetch(req('/card/'+v+'.jpg'),env)).status,404);
+ assert.equal(calls,1);
+});
