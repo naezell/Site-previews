@@ -1,3 +1,4 @@
+import { outreach } from './outreach.mjs';
 import {sales,tracker,interest} from './sales.mjs';
 import {orderPage,sweep} from './orders.mjs';
 import { administrator, boundedForm, digest, newCode, requireSameOrigin } from './auth.mjs';
@@ -428,6 +429,7 @@ async function manageDraft(db, request, id, action, actor) {
 }
 
 async function admin(db, request, url, actor, env) {
+  if (url.pathname === '/admin/start') return outreach(db,request,url,actor,send,redirect);
   if(request.method==='GET' && url.pathname==='/admin/sales'){
     const lock=await db.run(`INSERT INTO attempts(bucket,hits,expires) VALUES('sales-maintenance',1,unixepoch()+900)
       ON CONFLICT(bucket) DO UPDATE SET expires=excluded.expires WHERE expires<=unixepoch()`);
@@ -476,7 +478,7 @@ export default {
     try {
       if (!['GET','POST'].includes(request.method)) return send(null,405,{ Allow:'GET, POST' });
       if (request.method === 'POST') requireSameOrigin(request);
-      if (request.method === 'GET' && path === '/') return redirect('/admin');
+      if (request.method === 'GET' && path === '/') return redirect('/admin/start');
       if (request.method === 'GET' && path === '/intake.js') return send(view.intakeScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
       const db = database(env);
       if (path === '/admin' || path.startsWith('/admin/')) return await admin(db,request,url,await administrator(request,env,ctx?.access),env);
