@@ -8,7 +8,7 @@ const css = `
 
 export function shell(title, body, { admin = false, narrow = false, script = '' } = {}) {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' + e(title) + ' | 7D Website Factory</title><style>' + css + '</style></head><body><header class="top">' +
-    (admin ? '<a href="/admin">7D Website Factory</a> · <a href="/admin/sales">Daily sales</a>' : '7D Website Design') + '</header><main id="main"' +
+    (admin ? '<a href="/admin">Prospects</a> · <a href="/admin/start">Start outreach</a> · <a href="/admin/sales">Daily sales</a>' : '7D Website Design') + '</header><main id="main"' +
     (narrow ? ' class="narrow"' : '') + '>' + body + '</main>' + script + '</body></html>';
 }
 
