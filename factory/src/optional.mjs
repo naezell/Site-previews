@@ -7,7 +7,7 @@ export const accepted=q=>['gift','pledged','paid'].includes(q?.state);
 const stages={none:'No opportunity yet',interested:'Interested',contacted:'Contacted',quoted:'Quoted',won:'Won',lost:'Closed'};
 export function giftOffer(q,online){
  if(q.package!==1||q.state!=='open')return '';
- return '<section class="card"><h2>Keep the website either way</h2><p>If you like it and think it’s worth '+money(q.setup)+', we’d appreciate your payment. Otherwise, consider it a gift. Both choices include the same website. No subscription is required.</p>'+
+ return '<section class="card"><h2>Keep the website either way</h2><p>If you like it and think it’s worth '+money(q.setup)+', we’d appreciate your payment. Otherwise, consider it a gift. Both choices include the same website files, agreed changes and a publishing guide. After confirmed payment, we also guide publishing in your hosting account. You control domain registration, renewals and hosting costs. No 7D subscription is required.</p>'+
  (online?'':'<form method="post"><button name="choice" value="pledged">I’d like to pay '+money(q.setup)+'</button><p>Arrange payment directly with 7D. No charge or obligation today.</p></form>')+
  '<form method="post"><button class="secondary" name="choice" value="gift">Accept as a gift · $0</button></form></section>';
 }

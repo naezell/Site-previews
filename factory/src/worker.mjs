@@ -1,3 +1,7 @@
+import {fulfillmentAdmin,monitor,portal} from './fulfillment.mjs';
+import {webhook} from './dispatch.mjs';
+import {oauthReturn} from './launch.mjs';
+import {buildPackage,prepareSite} from './package.mjs';
 import {calls,callScript,voiceSetup,shortcut} from './calls.mjs';
 import { outreach } from './outreach.mjs';
 import {sales,tracker,interest} from './sales.mjs';
@@ -395,6 +399,10 @@ async function manageSubmission(db, request, id, action, asset) {
   if (request.method === 'POST' && action === 'draft') {
     const form = await boundedForm(request);
     const updated = siteContent(form,content.style,content.image,content.imageAlt);
+    updated.assets=uploads.filter(a=>form.get('public'+a.number)==='yes').map(a=>({number:a.number,alt:field(form,'alt'+a.number,180,a.kind==='photos')}));
+    if (updated.assets.length && form.get('rights')!=='yes')throw new Problem(400,'Confirm permission for the selected images.');
+    if(form.get('hero'))updated.heroAsset=Number(field(form,'hero',1,true));
+    await prepareSite(updated,await db.all('SELECT * FROM uploads WHERE submission_id=?',id));
     await db.batch([
       db.statement('INSERT INTO drafts(id,submission_id,content) VALUES (?,?,?)',crypto.randomUUID(),id,JSON.stringify(updated)),
       db.statement(`UPDATE prospects SET stage='In production',revision=revision+1 WHERE id=?
@@ -410,15 +418,27 @@ async function manageDraft(db, request, id, action, actor) {
     JOIN previews v ON v.id=s.preview_id WHERE d.id=?`,id);
   if (!draft) return missing();
   const content = loadJson(draft.content);
-  if (request.method === 'GET' && !action) return send(renderSite(content,{ privateDraft:true }));
+  if(request.method==='GET' && action==='zip' && draft.approved_at){
+    const rows=await db.all('SELECT * FROM uploads WHERE submission_id=?',draft.submission_id);
+    const {zip}=await buildPackage(content,rows,{releaseId:id});
+    return send(zip,200,{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="website.zip"'});
+  }
+  if(request.method==='GET' && !action){
+    const site=await prepareSite(content,await db.all('SELECT * FROM uploads WHERE submission_id=?',draft.submission_id),{releaseId:id});
+    let html=site.html.replace('<body>','<body><aside class="notice">Private production preview · This notice is excluded from delivery.</aside>');
+    for(const asset of site.assets)html=html.replace('src="'+asset.path+'"','src="/admin/submission/'+draft.submission_id+'/asset/'+asset.number+'"');
+    return send(html,200,{'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'"});
+  }
   if (request.method === 'GET' && action === 'export' && draft.approved_at) {
-    return send(renderSite(content,{ demo:false }),200,{'Content-Disposition':'attachment; filename="index.html"'});
+    const release=await prepareSite(content,await db.all('SELECT * FROM uploads WHERE submission_id=?',draft.submission_id),{releaseId:id});
+    return send(release.html,200,{'Content-Disposition':'attachment; filename="index.html"'});
   }
   if (request.method === 'POST' && action === 'approve') {
     const form = await boundedForm(request);
     if (form.get('review') !== 'yes') throw new Problem(400,'Confirm you reviewed this version.');
-    const issues = quality(content);
+    const issues = quality({...content,image:''});
     if (issues.length) throw new Problem(400,'Complete these sections before preparing the release: ' + issues.join(', ') + '.');
+    await buildPackage(content,await db.all('SELECT * FROM uploads WHERE submission_id=?',draft.submission_id),{releaseId:id});
     await db.batch([
       db.statement('UPDATE drafts SET approved_by=?,approved_at=CURRENT_TIMESTAMP WHERE id=? AND approved_at IS NULL',actor,id),
       db.statement(`UPDATE prospects SET stage='Ready for approval',revision=revision+1 WHERE id=?
@@ -430,6 +450,7 @@ async function manageDraft(db, request, id, action, actor) {
 }
 
 async function admin(db, request, url, actor, env) {
+  if (url.pathname === '/admin/fulfillment') return fulfillmentAdmin(db,env,request,url,{send,redirect,actor});
   if (url.pathname === '/admin/calls') return calls(db,request,url,actor,{dateField,send,redirect});
   if (url.pathname === '/admin/calls/voice') return voiceSetup(db,request,url,actor,send,redirect);
   if (url.pathname === '/admin/calls.js') return send(callScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
@@ -469,24 +490,28 @@ async function admin(db, request, url, actor, env) {
   if (previewHit) return managePreview(db,request,previewHit[1],previewHit[2]);
   const submissionHit = match(path,'/admin/submission/(' + uuid + ')(?:/(brief|draft|asset)(?:/([1-4]))?)?');
   if (submissionHit) return manageSubmission(db,request,submissionHit[1],submissionHit[2],submissionHit[3]);
-  const draftHit = match(path,'/admin/draft/(' + uuid + ')(?:/(approve|export))?');
+  const draftHit = match(path,'/admin/draft/(' + uuid + ')(?:/(approve|export|zip))?');
   if (draftHit) return manageDraft(db,request,draftHit[1],draftHit[2],actor);
   return missing();
 }
 
 export default {
-  async scheduled(event,env){await sweep(database(env),env)},
+  async scheduled(event,env){const db=database(env);await sweep(db,env);await monitor(db,env)},
   async fetch(request,env,ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
     try {
       if (!['GET','POST'].includes(request.method)) return send(null,405,{ Allow:'GET, POST' });
       if (/^\/call-shortcut\/(next|number|note)$/.test(path)) return await shortcut(database(env),request,send);
+      if (request.method==='POST' && path==='/hooks/delivery')return await webhook(database(env),env,request,send);
       if (request.method === 'POST') requireSameOrigin(request);
       if (request.method === 'GET' && path === '/') return redirect('/admin/start');
       if (request.method === 'GET' && path === '/intake.js') return send(view.intakeScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
       const db = database(env);
       if (path === '/admin' || path.startsWith('/admin/')) return await admin(db,request,url,await administrator(request,env,ctx?.access),env);
+      if(path==='/hosting/return')return await oauthReturn(db,env,request,url,send);
+      const handoff=match(path,'/handoff/([a-zA-Z0-9_-]{24}|[a-f0-9]{64})(?:/(.*))?');
+      if(handoff)return await portal(db,env,request,url,handoff,{send,redirect,limit});
       const proposal=match(path,'/proposal/('+uuid+')');
       if(proposal){
         const proposalSend=(body,status,headers)=>send(body,status,{
