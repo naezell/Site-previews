@@ -14,7 +14,7 @@
 
 ## Configure a deployment
 
-Run Node 24 and npm test. Apply 0005_fulfillment.sql after the previous migrations, before the Worker release. Preserve the existing Access, D1 and card service settings. Deploy all src modules. Preserve any existing cron schedules and add */10 * * * * for the scheduled handler. It processes a rotating batch of five orders, up to two launch checks and three mail jobs. A larger backlog takes more cycles. Verify the trigger on the deployed Worker. Roll back the Worker and trigger if needed, retaining the new tables. No historical deliveries are started automatically.
+Run Node 24 and npm test. Apply 0005_fulfillment.sql after the previous migrations, before the Worker release. Preserve the existing Access, D1 and card service settings. Deploy all src modules. Deploy the FulfillmentClock SQLite migration and FULFILLMENT_CLOCK binding in wrangler.toml. The first authenticated Fulfillment visit or sales action arms one private alarm that reschedules every ten minutes. Do not add a duplicate cron trigger. It processes a rotating batch of five orders, up to two launch checks and three mail jobs. A larger backlog takes more cycles. Verify the binding on the deployed Worker. Preserve the Durable Object class and database tables when rolling back. No historical deliveries are started automatically.
 
 The portal, approvals and ZIPs work without external providers. For automation use the Worker settings below. Keep credentials in Worker secrets, outside source control. Provision after a test order. Do not use live recipients during smoke testing.
 
