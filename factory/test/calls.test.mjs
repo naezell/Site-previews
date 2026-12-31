@@ -72,7 +72,7 @@ test('shortcut sessions require bearer, bind the prospect and save a reviewable 
   assert.doesNotMatch(await (await post('number')).text(),/979/);
   assert.match(await (await post('next')).text(),/Lawn & Tree/);
   assert.equal(await (await post('number')).text(),'+19795550123');
-  assert.match(await (await post('note',{notes:'Spoke with Maya. maya at example dot org. 979 555 0111'})).text(),/saved/);
+  assert.match(await (await post('note',{notes:'Spoke with Maya. maya at example dot org. 979 555 0111'})).text(),/saved.*Maya.*m a y a at e x a m p l e dot o r g.*9 7 9 5 5 5 0 1 1 1/);
   assert.doesNotMatch(await (await post('next')).text(),/Lawn/);
   assert.doesNotMatch(await (await call(nate)).text(),/Lawn/);
   assert.equal(db.prepare('SELECT count(*) n FROM call_logs').get().n,0);

@@ -61,7 +61,7 @@ async function save(db,request,actor,dateField,redirect){
   if((address&&!email(address))||(direct&&!phone(direct))||/[\r\n]/.test(contact+direct+address))throw new Problem(400,'Check the email or ten-digit callback number.');
   const follow=closed(outcome)?'':dateField(f,'follow',outcome==='callback');
   const status=outcome==='opted_out'?'opted_out':closed(outcome)?'declined':
-    (['interested','callback'].includes(outcome)||p.outcome&&p.pilot>=0&&p.status==='replied'?'replied':'contacted');
+    (['interested','callback'].includes(outcome)||p.status==='replied'?'replied':'contacted');
   const stage=closed(outcome)?'Closed / Not interested':status==='replied'?'Interested':'Contacted';
   const summary=[results[outcome],contact,address,direct,notes].filter(Boolean).join(' · ');
   const id=crypto.randomUUID();
@@ -88,6 +88,7 @@ function receipt(p,offer,url,sender){
   let action='';
   if(to && offer.mailing_address.trim()){
     const draft=pilotEmail(p,{...offer,sender},url.origin+'/showcase/'+p.preview);
+    if(p.contact)draft.body=draft.body.replace('Hi '+p.name+' team,',()=> 'Hi '+p.contact+',');
     const body=draft.body+'\n\n'+offer.mailing_address+'\n\nThis is a commercial offer. Reply “no thanks” if you’d prefer no follow-up.';
     action='<a class="button secondary" href="mailto:'+e(to)+'?subject='+encodeURIComponent(draft.subject.replace(/[\r\n]/g,' '))+'&amp;body='+encodeURIComponent(body.replace(/\r?\n/g,'\r\n'))+'">Draft email</a>';
   }else if(to)action='<a href="/admin/pilot">Add mailing address to enable email</a>';
@@ -119,6 +120,12 @@ export async function calls(db,request,url,actor,{dateField,send,redirect}){
     '<section class="card" id="history"><h2>Today’s results</h2>'+ (logs.map(l=>'<p><a href="/admin/prospect/'+l.prospect_id+'">'+e(l.name)+'</a> · '+e(results[l.outcome])+' · <a href="'+home+'?saved='+l.id+'">Details</a></p>').join('')||'No results saved yet.')+'</section>'));
 }
 
+function readBack({contact,email,direct}){
+  const marks={'@':'at','.':'dot','-':'dash','_':'underscore','+':'plus'};
+  return [contact,email.toLowerCase().split('').map(c=>marks[c]||c).join(' '),
+    direct.replace(/[^0-9]/g,'').split('').join(' ')].filter(Boolean).join('. ');
+}
+
 export const callScript = `
 (()=>{
 const form=document.querySelector('#log');
@@ -134,9 +141,8 @@ if(form){
  const hint=document.querySelector('#hint');
  if(window.speechSynthesis && window.SpeechSynthesisUtterance){
    show('[data-read]',()=>say(document.querySelector('#brief').textContent));
-   show('#confirm',()=>say([fields.contact.value,
-     fields.email.value.toLowerCase().split('').map(c=>({'@':'at','.':'dot','-':'dash','_':'underscore','+':'plus'})[c]||c).join(' '),
-     fields.direct.value.replace(/[^0-9]/g,'').split('').join(' ')].filter(Boolean).join('. ')||'No contact details entered'));
+   const readBack=${readBack.toString()};
+   show('#confirm',()=>say(readBack({contact:fields.contact.value,email:fields.email.value,direct:fields.direct.value})||'No contact details entered'));
  }
  const phone=${phone.toString()};
  const suggest=${suggest.toString()};
@@ -190,7 +196,7 @@ export async function voiceSetup(db,request,url,actor,send,redirect){
     '<section class="card"><h2>On your iPhone</h2><p>Create three shortcuts in Shortcuts. Each uses Get Contents of URL with POST, a header named Authorization containing the full Bearer value above, and a Form body. Replace the header when you start a new session.</p>'+
     '<ol><li><strong>Next prospect</strong><p>'+e(endpoint)+'next</p>Speak the returned text. Repeating this reads the same business until you log notes.</li>'+
     '<li><strong>Call prospect</strong><p>'+e(endpoint)+'number</p>If the result matches a US phone number beginning with +1, use the Call action with that number. Otherwise speak the result and stop.</li>'+
-    '<li><strong>Log prospect</strong><p>After hanging up, use Dictate Text, then POST to '+e(endpoint)+'note with form field “notes” set to Dictated Text. Speak the response. Say “do not contact” to flag a refusal in your notes.</p></li></ol>'+
+    '<li><strong>Log prospect</strong><p>After hanging up, use Dictate Text, then POST to '+e(endpoint)+'note with form field “notes” set to Dictated Text. Speak the response. If someone declines, select Not interested or Do not contact when reviewing the draft.</p></li></ol>'+
     '<p>Dictation removes the lead from this voice queue. Review it at the call desk before any further contact. Saving a result requires confirmation there. Stop if Siri asks you to unlock while driving.</p></section>'));
 }
 
@@ -221,5 +227,7 @@ export async function shortcut(db,request,send){
     SELECT p.id,?,?,? ${active} AND p.id=? AND p.revision=? AND d.stamp IS NULL AND s.status IS NULL
     AND EXISTS (SELECT 1 FROM call_sessions WHERE token_hash=? AND current_id=p.id AND current_revision=p.revision AND expires>unixepoch())
     ON CONFLICT DO NOTHING`,actor,crypto.randomUUID(),notes,actor,p.id,p.revision,hash);
-  return respond(result.meta.changes?'Notes saved for review.':'Check the call desk before continuing.');
+  if(!result.meta.changes)return respond('Check the call desk before continuing.');
+  const details=readBack(suggest(notes));
+  return respond('Notes saved for review.'+(details?' I heard: '+details+'. Check before using.':' No clear contact details detected.'));
 }
