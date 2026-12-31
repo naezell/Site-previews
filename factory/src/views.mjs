@@ -8,7 +8,7 @@ const css = `
 
 export function shell(title, body, { admin = false, narrow = false, script = '' } = {}) {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' + e(title) + ' | 7D Website Factory</title><style>' + css + '</style></head><body><header class="top">' +
-    (admin ? '<a href="/admin">Prospects</a> · <a href="/admin/start">Start outreach</a> · <a href="/admin/sales">Daily sales</a>' : '7D Website Design') + '</header><main id="main"' +
+    (admin ? '<a href="/admin">Prospects</a> · <a href="/admin/start">Start outreach</a> · <a href="/admin/sales">Daily sales</a> · <a href="/admin/fulfillment">Fulfillment</a>' : '7D Website Design') + '</header><main id="main"' +
     (narrow ? ' class="narrow"' : '') + '>' + body + '</main>' + script + '</body></html>';
 }
 
@@ -329,11 +329,17 @@ export function submission(row, assets, draft, report) {
     (assets.length ? '<ul>' + assets.map(a => '<li><a href="' + base + '/asset/' + a.number + '">Download ' +
       e(a.kind === 'logo' ? 'logo' : 'photo ' + a.number) + '</a></li>').join('') + '</ul>' : '<p>No files submitted.</p>') +
     '<div class="actions"><a class="button secondary" href="' + base + '/brief">Download work package</a></div><hr>' +
-    '<h3>Draft versions</h3>' + (draft.length ? '<ul class="plain">' + draft.map(d => '<li><a href="/admin/draft/' + e(d.id) + '">' +
-      e(d.created) + ' UTC</a>' + (d.approved_at ? ' · Approved · <a href="/admin/draft/' + e(d.id) + '/export">Download approved HTML</a>' :
+    '<h3>Draft versions</h3><p>To include uploads, prepare a new version and select images. For linked demos, compare the original layout and copy with the production preview before approval. Approve the latest version to release it for customer review. <a href="/admin/fulfillment">Fulfillment</a></p>' + (draft.length ? '<ul class="plain">' + draft.map(d => '<li><a href="/admin/draft/' + e(d.id) + '">' +
+      e(d.created) + ' UTC</a>' + (d.approved_at ? ' · Approved · <a href="/admin/draft/' + e(d.id) + '/export">HTML only (images require ZIP)</a> · <a href="/admin/draft/' + e(d.id) + '/zip">Download ZIP with selected assets</a>' :
       post('/admin/draft/' + d.id + '/approve','<label class="check"><input type="checkbox" name="review" value="yes" required>I reviewed this version and authorize preparing the release.</label>' +
         button('Approve version','class="secondary"'))) + '</li>').join('') + '</ul>' : '<p>No draft versions yet.</p>') +
-    '<details><summary>Prepare another version</summary>' + post(base + '/draft',contentInputs(row.content) + button('Save private draft')) + '</details></section></div>', { admin:true });
+    '<details><summary>Prepare another version</summary>' + post(base + '/draft',contentInputs(row.content) +
+      (assets.length?'<fieldset><legend>Public images</legend><p>Only checked uploads go in this version. Original demo images are excluded.</p>'+
+        assets.map(a=>'<label class="check"><input type="checkbox" name="public'+a.number+'" value="yes">Include '+e(a.kind==='logo'?'logo':'photo')+' '+a.number+'</label>'+
+          input('alt'+a.number,'Image description '+a.number,'',180)).join('')+
+        select('hero','Main image',{'':'No main photo',...Object.fromEntries(assets.filter(a=>a.kind==='photos').map(a=>[a.number,'Photo '+a.number]))},'')+
+        '<label class="check"><input type="checkbox" name="rights" value="yes">I verified permission for these public images.</label></fieldset>':'')+
+      button('Save private draft')) + '</details></section></div>', { admin:true });
 }
 
 export function discover(industry, areaName) {

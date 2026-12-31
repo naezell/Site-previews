@@ -1,0 +1,218 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import app from '../src/worker.mjs';
+import {sqlite} from './sqlite.mjs';
+import {buildPackage} from '../src/package.mjs';
+
+const origin='https://factory.example.org',admin='/admin/fulfillment';
+const details={name:'Oak & Elm',location:'Bryan, TX',headline:'Outdoor care',intro:'Seasonal yard care.',
+ services:'Mowing\nCleanup',phone:'979-555-0101',hours:'Monday to Friday',confirmed:'yes'};
+async function fixture(choice='gift'){
+ const {db,binding}=sqlite(),p=crypto.randomUUID(),v=crypto.randomUUID();
+ db.prepare("INSERT INTO prospects(id,identity,name,industry,verification,salesperson) VALUES(?,'test','Oak & Elm','Landscaping','facebook_only','Mark')").run(p);
+ db.prepare("INSERT INTO previews(id,prospect_id,label,url,approved) VALUES(?,?,'Main','https://example.org/',1)").run(v,p);
+ const env={DB:binding,ACCESS_AUD:'team',DELIVERY_ORIGIN:origin};
+ const ctx={access:{aud:'team',getIdentity:async()=>({email:'nate@example.org'})}};
+ const call=(path,data,headers={},auth=true)=>app.fetch(new Request(origin+path,{headers:{Origin:origin,...headers},
+  ...(data?{method:'POST',body:data instanceof FormData?data:new URLSearchParams(data)}:{})}),env,auth?ctx:null);
+ const sales='/admin/sales/'+p;
+ assert.equal((await call(sales,{action:'quote',preview:v,package:'1',revision:'0-0',recipient:'client@example.org',verifiedRecipient:'yes'})).status,303);
+ const order=db.prepare('SELECT id FROM proposals').get().id;
+ assert.equal((await call('/proposal/'+order,{choice})).status,303);
+ if(choice==='pledged')assert.equal((await call(sales,{action:'received',id:order,verified:'yes'})).status,303);
+ const control=(action,other={})=>call(admin,{order,epoch:'0',action,...other});
+ const html=await (await control('link')).text();
+ const path=html.match(/href="(\/handoff\/[^"]+)"/)?.[1];
+ assert.ok(path,html.slice(-350));
+ const row=()=>db.prepare('SELECT * FROM fulfillment').get();
+ const submit=async()=>{
+  const intake=await (await call(path,{action:'intake'})).text();
+  const code=intake.match(/name="code" value="([^"]+)"/)?.[1];
+  assert.ok(code,intake.slice(-300));
+  assert.equal((await call('/design/'+v+'/submit',{...details,code})).status,201);
+  const id=db.prepare('SELECT id FROM drafts').get().id;
+  assert.equal((await call('/admin/draft/'+id+'/approve',{review:'yes'})).status,303);
+  assert.equal(row().release_id,id);
+  return id;
+ };
+ const approve=async release=>assert.equal((await call(path,{action:'approve',release,confirmed:'yes'})).status,303);
+ return {db,env,call,row,path,control,order,submit,approve,sales};
+}
+
+test('gift requires exact staff and owner approvals, download, upgrade, link revocation and CSRF',async()=>{
+ const {db,call,row,path,control,submit,approve}=await fixture();
+ assert.equal((await call(admin,null,{},false)).status,403);
+ assert.equal((await call(path+'x')).status,404);
+ assert.equal((await call(path,{action:'intake'},{Origin:'https://wrong.example'})).status,403);
+ const release=await submit();
+ assert.equal((await call(path,{action:'approve',release:'wrong',confirmed:'yes'})).status,409);
+ assert.equal((await call(path,{action:'download',release})).status,409);
+ assert.equal((await call(path,{action:'connect'})).status,409);
+ const preview=await call(path+'/view/'+release+'/');
+ assert.equal(preview.status,200);
+ assert.doesNotMatch(await preview.text(),/Design Now|client@example.org|demonstration prepared/);
+ assert.equal((await call(path+'/view/'+release+'/assets/logo-1.jpg')).status,404);
+ await approve(release);
+ assert.equal((await call(path,{action:'publish',publish:'yes'})).status,409);
+ const result=await call(path,{action:'download',release});
+ assert.equal(result.headers.get('Content-Type'),'application/zip');
+ assert.match(await result.text(),/WEBSITE-GUIDE.txt/);
+ assert.ok(row().downloaded);
+ assert.match(await (await call(admin)).text(),/Downloaded/);
+ assert.equal((await call(path,{action:'upgrade'})).status,303);
+ assert.equal(db.prepare('SELECT state FROM proposals').get().state,'gift');
+ assert.equal((await control('upgrade')).status,409);
+ assert.equal((await control('upgrade',{confirmed:'yes'})).status,303);
+ assert.equal(db.prepare('SELECT state FROM proposals').get().state,'paid');
+ assert.equal((await control('pause')).status,303);
+ assert.equal((await call(path)).status,404);
+});
+test('revision requests, changed copy and opt-outs invalidate prior release',async()=>{
+ const {db,call,path,submit,approve}=await fixture();
+ const release=await submit();
+ assert.equal((await call(path,{action:'changes',release,changes:'Please change hours'})).status,303);
+ assert.equal((await call(path,{action:'approve',release,confirmed:'yes'})).status,409);
+ const id=db.prepare('SELECT id FROM submissions').get().id;
+ assert.equal((await call('/admin/submission/'+id+'/draft',details)).status,303);
+ const second=db.prepare('SELECT id FROM drafts ORDER BY rowid DESC').get().id;
+ assert.equal((await call('/admin/draft/'+second+'/approve',{review:'yes'})).status,303);
+ await approve(second);
+ assert.equal((await call(path,{action:'download',release})).status,409);
+ assert.equal((await call('/admin/submission/'+id+'/draft',details)).status,303);
+ assert.equal((await call(path,{action:'download',release:second})).status,409);
+ db.exec("UPDATE sales_pilot_prospects SET status='opted_out'");
+ assert.equal((await call(path)).status,404);
+});
+test('paid Netlify flow uses owner OAuth, prevents replay, and publishes only with consent',async t=>{
+ const {env,call,path,row,submit,approve,db}=await fixture('pledged');
+ const release=await submit();
+ await approve(release);
+ Object.assign(env,{NETLIFY_CLIENT_ID:'test',NETLIFY_CLIENT_SECRET:'secret',DELIVERY_KEY:'a'.repeat(64)});
+ const auth=await call(path,{action:'connect'});
+ const state=new URL(auth.headers.get('location')).searchParams.get('state');
+ const Cookie=auth.headers.get('set-cookie').split(';')[0];
+ const cb='/hosting/return?state='+state+'&code=fake';
+ assert.equal((await call(cb)).status,400);
+ let creates=0,deploys=0;
+ const site={id:'site-123',name:'oak-elm',account_slug:'customer',published_deploy:{id:'deploy-1'}};
+ const html=(await buildPackage({...details,style:'grove'},[],{releaseId:release})).html;
+ const seen=[];
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  const u=new URL(url);seen.push(u.host+u.pathname);
+  if(u.host==='oak-elm.netlify.app')return new Response(html,{headers:{'Content-Type':'text/html'}});
+  if(u.host!=='api.netlify.com')throw Error('unexpected network');
+  if(u.pathname==='/oauth/token')return Response.json({access_token:'mock-private-token'});
+  if(u.pathname.endsWith('/accounts'))return Response.json([{id:'abc',name:'Client',slug:'customer'}]);
+  if(u.pathname.endsWith('/customer/sites')){creates++;return Response.json(site)}
+  if(u.pathname.endsWith('/deploys')){deploys++;assert.equal(options.headers['Content-Type'],'application/zip');return Response.json({id:'deploy-1',state:'ready'})}
+  if(u.pathname.endsWith('/deploys/deploy-1'))return Response.json({id:'deploy-1',state:'ready'});
+  if(u.pathname.endsWith('/sites/site-123'))return Response.json(site);
+  return new Response(null,{status:404});
+ });
+ assert.equal((await call(cb,null,{Cookie})).status,303);
+ assert.equal((await call(cb,null,{Cookie})).status,403);
+ assert.doesNotMatch(row().credential,/mock-private-token/);
+ assert.match(await (await call(path)).text(),/Client/);
+ const data={action:'publish',team:'customer',name:'oak-elm'};
+ assert.equal((await call(path,data)).status,409);
+ assert.equal((await call(path,{...data,publish:'yes'})).status,303);
+ assert.equal((await call(path,{...data,publish:'yes'})).status,409);
+ assert.equal(creates,1);assert.equal(deploys,1);
+ assert.equal((await call(path,{action:'domain',mode:'subdomain'})).status,303);
+ await app.scheduled({},env);
+ assert.equal(row().live_url,'https://oak-elm.netlify.app',JSON.stringify([row().problem,row().checks,seen]));
+ assert.equal(db.prepare('SELECT stage FROM prospects').get().stage,'Published');
+ assert.match(await (await call(path)).text(),/Verified/);
+});
+test('mail stays off until configured, sends once per stage, retries safely and records private downloads only after approval',async t=>{
+ const {env,db,submit,approve,call,path}=await fixture();
+ const sends=[];
+ t.mock.method(globalThis,'fetch',async (url,init)=>{
+  assert.equal(url,'https://api.resend.com/emails');
+  sends.push(JSON.parse(init.body));
+  return Response.json({id:crypto.randomUUID()});
+ });
+ await app.scheduled({},env);
+ assert.equal(sends.length,0);
+ Object.assign(env,{DELIVERY_SEND:'enabled',DELIVERY_KEY:'b'.repeat(64),RESEND_API_KEY:'test',DELIVERY_EMAIL_FROM:'sales@example.org',RESEND_WEBHOOK_SECRET:'test'});
+ await app.scheduled({},env);await app.scheduled({},env);
+ assert.equal(sends.length,1);
+ const link=sends[0].text.match(/\/handoff\/[a-f0-9]{64}/)[0];
+ assert.equal((await call(link)).status,200);
+ const id=await submit();
+ await app.scheduled({},env);
+ assert.equal(sends.length,2);
+ await approve(id);
+ await app.scheduled({},env);await app.scheduled({},env);
+ assert.equal(sends.length,3);
+ assert.match(sends.at(-1).subject,/files/);
+ db.exec("UPDATE delivery_mail SET sent_at=unixepoch()-345600; UPDATE fulfillment SET touched=unixepoch()-345600");
+ await app.scheduled({},env);await app.scheduled({},env);
+ assert.equal(sends.length,4);
+ assert.equal((await call('/hooks/delivery',{test:'invalid'})).status>=400,true);
+ db.exec('UPDATE delivery_links SET expires=0');
+ assert.equal((await call(path)).status,404);
+});
+
+test('original receipt allows return until staff rotation, but a bare proposal never grants access',async()=>{
+ const {db,binding}=sqlite(),p=crypto.randomUUID(),v=crypto.randomUUID();
+ db.prepare("INSERT INTO prospects(id,identity,name,industry,verification) VALUES(?,'gift','Sky','Trees','facebook_only')").run(p);
+ db.prepare("INSERT INTO previews(id,prospect_id,label,url,approved) VALUES(?,?,'Preview','https://example.org',1)").run(v,p);
+ const host='http://localhost';
+ const post=(path,data)=>app.fetch(new Request(host+path,{method:'POST',headers:{Origin:host},body:new URLSearchParams(data)}),{DB:binding,LOCAL_DEV:'1'});
+ await post('/admin/sales/'+p,{action:'quote',preview:v,package:'1',revision:'0-0'});
+ const order=db.prepare('SELECT id FROM proposals').get().id;
+ const path='/proposal/'+order;
+ const receipt=(await post(path,{choice:'gift'})).headers.get('Location');
+ assert.equal((await post(path,{action:'delivery'})).headers.get('Location'),null);
+ assert.match((await post(receipt,{action:'delivery'})).headers.get('Location'),/^\/handoff\//);
+ await post(admin,{action:'pause',order,epoch:'0'});
+ assert.equal((await post(receipt,{action:'delivery'})).headers.get('Location'),null);
+});
+test('mail retries retain a stable private address, stops after a signed bounce and ignores tampering',async t=>{
+ const {env,db,call,submit}=await fixture();
+ const {createHmac}=await import('node:crypto');
+ Object.assign(env,{DELIVERY_SEND:'enabled',DELIVERY_KEY:'a'.repeat(64),RESEND_API_KEY:'test',DELIVERY_EMAIL_FROM:'sales@example.org',RESEND_WEBHOOK_SECRET:'whsec_'+btoa('provider-secret')});
+ const attempts=[];
+ t.mock.method(globalThis,'fetch',async(url,init)=>{
+  attempts.push([init.headers['Idempotency-Key'],init.body]);
+  return attempts.length===1?new Response(null,{status:503}):Response.json({id:'fake-12345'});
+ });
+ await app.scheduled({},env);
+ db.exec('UPDATE delivery_mail SET due=0');
+ await app.scheduled({},env);
+ assert.equal(attempts.length,2);
+ assert.deepEqual(attempts[0],attempts[1]);
+ const stamp=Math.floor(Date.now()/1000);
+ const body=JSON.stringify({type:'email.bounced',data:{email_id:'fake-12345'}});
+ const signature=createHmac('sha256','provider-secret').update('msg_test.'+stamp+'.'+body).digest('base64');
+ const receive=payload=>app.fetch(new Request(origin+'/hooks/delivery',{method:'POST',headers:{'svix-id':'msg_test','svix-timestamp':String(stamp),'svix-signature':'v1,'+signature},body:payload}),env);
+ assert.equal((await receive(body+' ')).status,400);
+ assert.equal((await receive(body)).status,204);
+ assert.equal((await receive(body)).status,204);
+ assert.match(await (await call(admin)).text(),/bounced/);
+ await submit();await app.scheduled({},env);
+ assert.equal(attempts.length,2);
+});
+test('customer preview, admin ZIP and handoff include only explicitly approved photos',async()=>{
+ const {db,call,path,submit,approve}=await fixture();
+ await submit();
+ const submission=db.prepare('SELECT id FROM submissions').get().id;
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jQ9sAAAAASUVORK5CYII=','base64');
+ for(const i of [1,2])db.prepare("INSERT INTO uploads VALUES (?,?,'photos','image/png',?)").run(submission,i,png);
+ const data={...details,public1:'yes',alt1:'The patio',hero:1};
+ const create='/admin/submission/'+submission+'/draft';
+ assert.equal((await call(create,data)).status,400);
+ assert.equal((await call(create,{...data,rights:'yes'})).status,303);
+ const id=db.prepare('SELECT id FROM drafts ORDER BY rowid DESC').get().id;
+ assert.equal((await call('/admin/draft/'+id+'/approve',{review:'yes'})).status,303);
+ const view=path+'/view/'+id+'/';
+ assert.match(await (await call(view)).text(),/assets\/photo-1.png/);
+ assert.equal((await call(view+'assets/photo-1.png')).headers.get('Content-Type'),'image/png');
+ assert.equal((await call(view+'assets/photo-2.png')).status,404);
+ await approve(id);
+ const file=await (await call(path,{action:'download',release:id})).text();
+ assert.match(file,/website\/assets\/photo-1.png/);
+ assert.doesNotMatch(file,/photo-2.png|instructions on file/);
+ assert.equal((await call('/admin/draft/'+id+'/zip')).status,200);
+});

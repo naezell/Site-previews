@@ -1,3 +1,4 @@
+import {active,grant,find} from './fulfillment-core.mjs';
 import {giftOffer,choose,accepted,feedback,labels} from './optional.mjs';
 import {escape as e,offerPrice as money,Problem,field} from './model.mjs';
 import {boundedForm,newCode,digest} from './auth.mjs';
@@ -57,13 +58,21 @@ export async function orderPage(db,env,request,url,id,{send,redirect,missing,lim
   const authorized=q.receipt_hash?key&&key.length===24&&await digest(key)===q.receipt_hash:receipt&&q.session===receipt;
   if(!authorized)return wrap('<p>'+labels[q.state]+'. Use your confirmation link or ask 7D for your website details code.</p>');
   const data=post?await boundedForm(request,8192):null;
+  const delivery=await find(db,id);
+  // Rotating a delivery link disables receipt-based access as well.
+  const canReturn=active(delivery)&&delivery.epoch===0;
+  if(data?.get('action')==='delivery'&&canReturn){
+   await limit(db,'return:'+id,10,3600);
+   return redirect(await grant(db,delivery));
+  }
   if(data?.get('action')==='feedback'){
    const note=field(data,'feedback',1000),ref=field(data,'referral',500);
    if(!note&&!ref)throw new Problem(400,'Add a testimonial or referral first.');
    await db.run("UPDATE proposals SET feedback=?,referral=? WHERE id=? AND feedback='' AND referral=''",note,ref,id);
    return redirect(url.pathname+url.search);
   }
-  const invite=q.feedback||q.referral?'<p>Thank you for your feedback.</p>':feedback();
+  const invite=(canReturn?'<form method="post"><button class="secondary" name="action" value="delivery">Open website delivery</button></form>':'')+
+    (q.feedback||q.referral?'<p>Thank you for your feedback.</p>':feedback());
 
   if(await db.one('SELECT 1 FROM submissions WHERE invite_hash=?',q.onboarding_hash))return wrap('<p>Thank you. Your details are with the team for review.</p>'+invite);
   if(!post)return wrap('<h2>'+labels[q.state]+'</h2>'+(q.state==='pledged'?'<p>Contact the person who sent this link to arrange the voluntary payment. You can still continue now.</p>':'')+'<p>Save this private confirmation link for feedback. Have your service list, preferred domain, hours, logo and authorized photos ready. Add domain preferences in the instructions.</p><form method="post"><button>Start website details</button></form>'+invite);

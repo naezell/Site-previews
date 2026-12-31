@@ -1,3 +1,4 @@
+import {address} from './fulfillment-core.mjs';
 import {escape as e, qualifying, offerPrice as money, field, Problem} from './model.mjs';
 import {boundedForm, digest} from './auth.mjs';
 import {accepted,labels,relationship,record} from './optional.mjs';
@@ -121,9 +122,12 @@ export async function sales(db,request,url,env,helpers){
     (tier==='2'&&!settings.second_setup)||f.get('revision')!==offer.revision+'-'+settings.revision)
     throw new Problem(409,'Review pricing, approval and any existing proposal before creating another.');
   const basic=tier==='1';
-  await db.run(`INSERT INTO proposals(id,prospect_id,preview_id,package,setup,monthly,scope,days,revisions,rep,commission,expires)
-   VALUES(?,?,?,?,?,?,?,?,?,?,?,unixepoch()+1209600)`,crypto.randomUUID(),id,v.id,Number(tier),basic?offer.setup_cents:settings.second_setup,
-   basic?offer.monthly_cents:settings.second_monthly,basic?offer.scope:settings.second_scope,offer.business_days,offer.revisions,p.salesperson,settings.commission);
+  const recipient=field(f,'recipient',254),order=crypto.randomUUID();
+  if(recipient&&(!address(recipient)||f.get('verifiedRecipient')!=='yes'))throw new Problem(400,'Verify the delivery email, or leave it blank for a private link.');
+  await db.batch([db.statement(`INSERT INTO proposals(id,prospect_id,preview_id,package,setup,monthly,scope,days,revisions,rep,commission,expires)
+   VALUES(?,?,?,?,?,?,?,?,?,?,?,unixepoch()+1209600)`,order,id,v.id,Number(tier),basic?offer.setup_cents:settings.second_setup,
+   basic?offer.monthly_cents:settings.second_monthly,basic?offer.scope:settings.second_scope,offer.business_days,offer.revisions,p.salesperson,settings.commission),
+   db.statement('UPDATE fulfillment SET recipient=? WHERE order_id=?',recipient,order)]);
   return redirect(back);
  }
  const hidden=a=>input('action','',a,'hidden');
@@ -133,6 +137,7 @@ export async function sales(db,request,url,env,helpers){
   body+='<div class="card"><h2>Package '+proposal.package+' · '+labels[proposal.state]+'</h2><p>'+money(proposal.state==='gift'?0:proposal.setup)+' · '+link(href,'Review printable proposal')+'</p><code>'+e(href)+'</code>'+
     (proposal.state==='open'?form(back,hidden('void')+input('id','',proposal.id,'hidden'),'Withdraw proposal'):proposal.state==='pending'?form(back,hidden('refresh'),'Check Stripe payment'):'')+'</div>';
  }
+ if(proposal&&accepted(proposal))body+='<p>'+link('/admin/fulfillment#o-'+proposal.id,'Manage website delivery')+'</p>';
  if(proposal)body+=relationship(proposal,back,!['opted_out','declined'].includes(p.status));
  if(closed(p))return send(page(p.name,body+'<p>Outreach closed.</p>'));
  if(p.salesperson.toLowerCase()===helpers.actor.toLowerCase() && await db.one('SELECT 1 FROM call_logs WHERE prospect_id=?',id))body+='<p>'+link('/admin/calls?id='+id,'Call back & log notes')+'</p>';
@@ -151,6 +156,8 @@ export async function sales(db,request,url,env,helpers){
  if(!proposal)body+='<h2>New proposal</h2><div class="card">'+form(back,hidden('quote')+input('revision','',offer.revision+'-'+settings.revision,'hidden')+
   select('preview','Approved version',Object.fromEntries(previews.map(v=>[v.id,v.label])))+
   select('package','Offer',{1:'Package 1 · optional '+money(offer.setup_cents),...(settings.second_setup?{2:'Package 2 · '+money(settings.second_setup)}:{})})+
+  input('recipient','Private delivery email (optional)','','email')+
+  '<label class="check"><input type="checkbox" name="verifiedRecipient" value="yes">I verified this address and the owner wants delivery emails.</label>'+
   '<p>Valid for 14 days. Review the scope and optional hosting before sharing.</p>','Create proposal')+'</div>';
  return send(page(p.name,body));
 }

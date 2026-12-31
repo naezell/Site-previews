@@ -2,13 +2,15 @@
 
 An internal prospect and website production workspace for the Texas service business pipeline. The app runs as one Cloudflare Worker with its own D1 database. The existing Pages demo collection, customization routes, and database are separate.
 
+See [Website fulfillment](FULFILLMENT.md) for owner approval, ZIP delivery, hosting, provider configuration and monitoring.
+
 ## Daily workflow
 
 1. Use **Find businesses** to open location-specific Google Maps, Yelp, and web searches. Add promising businesses to the research queue. Save each source, date, and finding. Use **No website found** for a search result. Use **Owner confirmed no website** only after direct confirmation. A Facebook-only listing can advance once its review is recorded.
 2. Open a prospect to update its stage, assign a salesperson, and log interactions. Link an existing demo or generate one from evidence-backed copy. Existing versions remain linked to their original hosts.
 3. Review the pages and approve the preview for presentation. Issue a one-use, seven-day code and share the Factory showcase link with it. A replacement or revocation disables the previous code. Legacy demos retain their existing URLs and widget. The new **Design Now** entry is on the Factory showcase, and on generated demos.
 4. The customer confirms details, edits website sections, enters services/hours, uploads authorized images, and reviews the information. The submission creates a private brief and an initial draft.
-5. Review the diff, missing fields, and files. For older static demos, compare the brief against the linked HTML. The baseline contains business and contact fields only. Prepare a revised version as needed. Approve the exact version and download its HTML and the work package. Images from the customer are deliberately delivered as separate private files for asset review and insertion. Older approved HTML remains available for rollback. Publish the finished build through the customer's intended host after final approval and record the published stage.
+5. Review the diff, missing fields, and files. For older static demos, compare the brief against the linked HTML. The baseline contains business and contact fields only. Prepare a revised version as needed. Prepare a new version to include approved images. Review the production preview and approve the latest version. Use Fulfillment to manage customer approval, delivery, hosting and launch checks. Older staff-approved ZIPs remain available for manual rollback.
 
 ## Sales pilot
 
@@ -86,6 +88,6 @@ service = "7d-factory-cards-private"
 
 ## Optional payment pilot
 
-The first Package 1 trial suggests $1,000 or a gift. Approve a preview, open Sales tools, create a Package 1 proposal and share the private proposal link with its intended owner. The showcase is for preview only. When checkout is disabled, owners may indicate interest in paying 7D directly. This is voluntary and never initiates a charge. Record a payment only after verifying receipt. A gift or an unpaid intention earns no commission. Both paths provide the same private intake. Deliver the completed files and guide manually after content approval. Domain registration and ongoing services are separate. The confirmation page requests optional private feedback and introductions. Record bookkeeping and Package 2 outcomes in Customer relationship. Package 2 is outside the gift offer.
+The first Package 1 trial suggests $1,000 or a gift. Approve a preview, open Sales tools, create a Package 1 proposal and share the private proposal link with its intended owner. The showcase is for preview only. When checkout is disabled, owners may indicate interest in paying 7D directly. This is voluntary and never initiates a charge. Record a payment only after verifying receipt. A gift or an unpaid intention earns no commission. Both paths provide the same private intake. Use the private delivery portal after content approval. Domain registration and ongoing services are separate. The confirmation page requests optional private feedback and introductions. Record bookkeeping and Package 2 outcomes in Customer relationship. Package 2 is outside the gift offer.
 
 Use Payment and gift history for the final outcome even if the pilot stage later changes to launched. Payment totals include confirmed offline receipts. Keep checkout secrets absent unless enabling online payment deliberately.
