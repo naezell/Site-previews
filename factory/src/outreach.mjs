@@ -11,13 +11,8 @@ const eligible = `p.verification IN ('no_website_found','facebook_only','owner_c
 const query = `SELECT p.id,p.name,p.location,p.email,p.phone,p.revision,p.salesperson,v.id preview,v.url,v.approved FROM prospects p
  JOIN previews v ON v.id=(SELECT id FROM previews WHERE prospect_id=p.id AND url IS NOT NULL
  ORDER BY approved DESC,rowid LIMIT 1)
- WHERE ${eligible} AND p.salesperson IN ('',?)`;
-function phone(value) {
-  const digits = value.trim().replace(/[ ().+-]/g,'');
-  return /^1?\d{10}$/.test(digits) ? '+1'+digits.slice(-10) : '';
-}
-const email = value => /^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$/.test(value.trim()) ? value.trim() : '';
-
+ WHERE ${eligible} AND NOT EXISTS (SELECT 1 FROM call_drafts WHERE prospect_id=p.id) AND p.salesperson IN ('',?)`;
+import {phone,email} from './call-tools.mjs';
 function card(p, offer, url, actor, sender, mode) {
   const mine = p.salesperson === actor;
   const ready = mine && p.approved;
@@ -39,7 +34,7 @@ function card(p, offer, url, actor, sender, mode) {
     const mail = 'mailto:'+recipient+'?subject='+encodeURIComponent(draft.subject.replace(/[\r\n]/g,' '))+'&body='+encodeURIComponent(body.replace(/\r?\n/g,'\r\n'));
     const canEmail = recipient && offer.mailing_address.trim();
     actions = '<div class="actions">'+
-      (dial?'<a class="button" href="tel:'+dial+'">Call '+e(p.phone)+'</a>':'')+
+      (dial?'<a class="button secondary" href="/admin/calls?id='+p.id+'">Call notes</a><a class="button" href="tel:'+dial+'">Call '+e(p.phone)+'</a>':'')+
       (canEmail?'<a class="button" href="'+e(mail)+'">Draft email</a>':'')+
       '</div><p><small>'+e(recipient)+' · <a href="'+e(showcase)+'">Customer link</a></small></p>'+
       '<details><summary>Call opener</summary>Hi, this is '+e(sender)+' with 7D Business Solutions. I made a website preview for '+e(p.name)+'. Could I send you the link? If you think it’s worth '+e(offerPrice(offer.setup_cents))+', I’d appreciate the payment. Otherwise, it’s a gift. Your domain is separate.</details>'+
@@ -65,7 +60,7 @@ export async function outreach(db, request, url, actor, send, redirect) {
     const conflict = () => { throw new Problem(409,'This lead changed or was reserved. Return to Start outreach and refresh.'); };
     if (!p || !external(p.url) || String(p.revision)!==f.get('revision') || p.preview!==f.get('preview')) conflict();
     const action = f.get('action');
-    const guard = `id=? AND revision=? AND salesperson=? AND ${eligible}
+    const guard = `id=? AND revision=? AND salesperson=? AND ${eligible} AND NOT EXISTS (SELECT 1 FROM call_drafts WHERE prospect_id=p.id)
       AND EXISTS (SELECT 1 FROM previews WHERE id=? AND prospect_id=p.id AND approved=? AND url=?)`;
     const args = [p.id,p.revision,p.salesperson,p.preview,p.approved,p.url];
     const event = crypto.randomUUID();
@@ -80,7 +75,7 @@ export async function outreach(db, request, url, actor, send, redirect) {
         db.statement(`UPDATE previews SET approved=1 WHERE id=? AND ${recorded}`,p.preview,event)
       ]);
       if (!result.meta.changes) conflict();
-      return redirect(back);
+      return redirect(mode==='phone'?'/admin/calls?id='+p.id:back);
     }
     if (!p.approved || p.salesperson!==actor) conflict();
     if (action==='release') {
@@ -106,7 +101,7 @@ export async function outreach(db, request, url, actor, send, redirect) {
   const logged = url.searchParams.get('logged');
   const last = logged && await db.one("SELECT id,name FROM prospects WHERE id=? AND salesperson=? AND stage='Contacted'",logged,actor);
   return send(shell('Start outreach','<h1>Start outreach</h1><p class="muted">'+e(actor)+'</p>'+
-    '<nav class="actions">'+[['all','All',rows],['phone','Call',calls],['email','Email',emails]].map(([key,label,items])=>
+    '<p><a class="button secondary" href="/admin/calls">Call desk &amp; follow-ups</a></p><nav class="actions">'+[['all','All',rows],['phone','Call',calls],['email','Email',emails]].map(([key,label,items])=>
       '<a class="button '+(mode===key?'':'secondary')+'" href="'+start+'?via='+key+'">'+label+' '+items.length+'</a>').join('')+'</nav>'+
     (last?'<p class="note">Logged '+e(last.name)+' · <a href="/admin/pilot/'+e(last.id)+'">Edit 3-day reminder or record opt-out</a></p>':'')+
     (offer.mailing_address.trim()?'<p></p>':'<p><small>To enable email drafts, <a href="/admin/pilot">add the business mailing address</a>.</small></p>')+
