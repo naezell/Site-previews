@@ -135,6 +135,7 @@ export async function sales(db,request,url,env,helpers){
  }
  if(proposal)body+=relationship(proposal,back,!['opted_out','declined'].includes(p.status));
  if(closed(p))return send(page(p.name,body+'<p>Outreach closed.</p>'));
+ if(p.salesperson.toLowerCase()===helpers.actor.toLowerCase() && await db.one('SELECT 1 FROM call_logs WHERE prospect_id=?',id))body+='<p>'+link('/admin/calls?id='+id,'Call back & log notes')+'</p>';
  body+='<div class="grid"><div class="card"><h2>Next contact</h2>'+form(back,hidden('schedule')+input('follow_up','Central date · clear to remove',p.follow_up,'date'),'Save reminder')+
  '<p>'+e([p.phone,p.email].filter(Boolean).join(' · '))+'</p></div><div class="card"><h2>Last seven days</h2>'+score(p)+'/100 priority · '+p.visits+' visits · '+p.opens+' preview clicks · '+p.designs+' design clicks</div></div>';
  if(!previews.length)return send(page(p.name,body+'<p>Review and approve a preview to unlock sharing and proposals.</p>'));

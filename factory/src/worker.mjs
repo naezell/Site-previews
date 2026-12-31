@@ -1,3 +1,4 @@
+import {calls,callScript,voiceSetup,shortcut} from './calls.mjs';
 import { outreach } from './outreach.mjs';
 import {sales,tracker,interest} from './sales.mjs';
 import {orderPage,sweep} from './orders.mjs';
@@ -429,6 +430,9 @@ async function manageDraft(db, request, id, action, actor) {
 }
 
 async function admin(db, request, url, actor, env) {
+  if (url.pathname === '/admin/calls') return calls(db,request,url,actor,{dateField,send,redirect});
+  if (url.pathname === '/admin/calls/voice') return voiceSetup(db,request,url,actor,send,redirect);
+  if (url.pathname === '/admin/calls.js') return send(callScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if (url.pathname === '/admin/start') return outreach(db,request,url,actor,send,redirect);
   if(request.method==='GET' && url.pathname==='/admin/sales'){
     const lock=await db.run(`INSERT INTO attempts(bucket,hits,expires) VALUES('sales-maintenance',1,unixepoch()+900)
@@ -477,6 +481,7 @@ export default {
     const path = url.pathname;
     try {
       if (!['GET','POST'].includes(request.method)) return send(null,405,{ Allow:'GET, POST' });
+      if (/^\/call-shortcut\/(next|number|note)$/.test(path)) return await shortcut(database(env),request,send);
       if (request.method === 'POST') requireSameOrigin(request);
       if (request.method === 'GET' && path === '/') return redirect('/admin/start');
       if (request.method === 'GET' && path === '/intake.js') return send(view.intakeScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
