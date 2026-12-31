@@ -10,5 +10,10 @@ database_name = "7d-website-factory"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
 
-[triggers]
-crons = ["*/10 * * * *"]
+[[durable_objects.bindings]]
+name = "FULFILLMENT_CLOCK"
+class_name = "FulfillmentClock"
+
+[[migrations]]
+tag = "fulfillment-clock-v1"
+new_sqlite_classes = ["FulfillmentClock"]

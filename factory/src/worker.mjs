@@ -450,6 +450,7 @@ async function manageDraft(db, request, id, action, actor) {
 }
 
 async function admin(db, request, url, actor, env) {
+  if (url.pathname === '/admin/fulfillment' || request.method==='POST' && url.pathname.startsWith('/admin/sales/')) await armFulfillment(env);
   if (url.pathname === '/admin/fulfillment') return fulfillmentAdmin(db,env,request,url,{send,redirect,actor});
   if (url.pathname === '/admin/calls') return calls(db,request,url,actor,{dateField,send,redirect});
   if (url.pathname === '/admin/calls/voice') return voiceSetup(db,request,url,actor,send,redirect);
@@ -495,8 +496,35 @@ async function admin(db, request, url, actor, env) {
   return missing();
 }
 
+// A single private SQLite Durable Object handles recurring work without an account cron slot.
+const interval = 600_000;
+async function runFulfillment(env) {
+  const db=database(env);
+  await sweep(db,env);
+  await monitor(db,env);
+}
+export class FulfillmentClock {
+  constructor(state,env){this.storage=state.storage;this.env=env}
+  async fetch(){
+    if(await this.storage.getAlarm()===null)await this.storage.setAlarm(Date.now()+interval);
+    return new Response(null,{status:204});
+  }
+  async alarm(){
+    // Keep the next check armed even if an external provider is unavailable.
+    await this.storage.setAlarm(Date.now()+interval);
+    await runFulfillment(this.env);
+  }
+}
+async function armFulfillment(env){
+  if(!env.FULFILLMENT_CLOCK)return;
+  try{
+    const timers=env.FULFILLMENT_CLOCK;
+    const res=await timers.get(timers.idFromName('orders')).fetch('https://clock.internal/arm');
+    if(!res.ok)throw Error();
+  }catch{console.error('Fulfillment clock needs attention')}
+}
 export default {
-  async scheduled(event,env){const db=database(env);await sweep(db,env);await monitor(db,env)},
+  async scheduled(event,env){await runFulfillment(env)},
   async fetch(request,env,ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -518,7 +546,9 @@ export default {
           ...headers,'Referrer-Policy':'same-origin',
           'Content-Security-Policy':responseHeaders['Content-Security-Policy'].replace("form-action 'self'", "form-action 'self' https://checkout.stripe.com")
         });
-        return await orderPage(db,env,request,url,proposal[1],{send:proposalSend,redirect,missing,limit});
+        const result=await orderPage(db,env,request,url,proposal[1],{send:proposalSend,redirect,missing,limit});
+        if(request.method==='POST' && result.status<400)await armFulfillment(env);
+        return result;
       }
       const event=match(path,'/interest/('+uuid+')/(visits|opens|designs)');
       if(event&&request.method==='POST'){
